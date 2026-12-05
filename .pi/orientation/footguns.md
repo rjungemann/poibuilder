@@ -111,7 +111,7 @@ behave" questions in minutes.
 
 - VERSION BUMP every shipped round, all three files together
   (`plugin.cfg`, `poibuilder_plugin.gd VERSION`, `pb_editor.gd
-  PLUGIN_VERSION`) — the overlay title is how the human verifies they run
+  PLUGIN_VERSION`) — the toolbar logo's tooltip is how the human verifies they run
   the new build (v0.9.0 rounds 2–3 shipped fixes the human never received).
 - Commits: logical units, not batches; `Co-authored-by:` trailer from YOUR
   model slug (format in CLAUDE.md). Generated artifacts are never committed

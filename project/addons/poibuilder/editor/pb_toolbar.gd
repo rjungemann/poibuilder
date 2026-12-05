@@ -147,6 +147,14 @@ var _sep_overlay: VSeparator
 var _sep_docks: VSeparator
 var _sep_export: VSeparator
 var _sep_env: VSeparator
+
+## The Grid Settings and Display Settings popovers, opened under their
+## buttons. They used to be sections of the in-viewport overlay.
+var grid_popup: PBGridPopup
+var display_popup: PBDisplayPopup
+## Popover -> when it last closed (ms). A click on its own button that closed
+## it by clicking away must not open it again.
+var _popup_closed_at: Dictionary = {}
 var _sep_row3_obj: VSeparator
 var _sep_row3_csg: VSeparator
 var _sep_row3_smooth: VSeparator
@@ -267,7 +275,9 @@ func _build_ui() -> void:
 	_btn_grid_panel.flat = true
 	_btn_grid_panel.focus_mode = Control.FOCUS_NONE
 	_btn_grid_panel.tooltip_text = "Grid & snapping settings (unit, subdivisions, elevation, draw-on-grid). Keys: =/- subdivisions, Shift+=/- unit, [/] elevation, \\ reset, Y snap, G draw-on-grid"
-	_btn_grid_panel.toggled.connect(func(on: bool): grid_panel_toggled.emit(on))
+	grid_popup = PBGridPopup.new()
+	add_child(grid_popup)
+	_wire_popup(grid_popup, _btn_grid_panel, grid_panel_toggled)
 
 	_lbl_grid_state = Label.new()
 	_lbl_grid_state.name = "GridState"
@@ -467,7 +477,9 @@ func _build_ui() -> void:
 	_btn_settings.toggle_mode = true
 	_btn_settings.focus_mode = Control.FOCUS_NONE
 	_btn_settings.tooltip_text = "Display settings (grid, wireframe, selection, hover opacity)"
-	_btn_settings.toggled.connect(func(on: bool): settings_panel_toggled.emit(on))
+	display_popup = PBDisplayPopup.new()
+	add_child(display_popup)
+	_wire_popup(display_popup, _btn_settings, settings_panel_toggled)
 	# Environment group
 	_btn_env = MenuButton.new()
 	_btn_env.name = "EnvButton"
@@ -916,6 +928,36 @@ func sync_grid(g: PBGrid) -> void:
 ## Lets the plugin reflect external close events back on the button.
 func set_grid_panel_open(open: bool) -> void:
 	_btn_grid_panel.set_pressed_no_signal(open)
+	if not open and grid_popup.visible:
+		grid_popup.hide()
+
+## A toggle button that opens `popup` under itself: pressed while it is open,
+## released when it closes (by the button, a click away or Esc). `open_signal`
+## reports both.
+func _wire_popup(popup: Popup, button: BaseButton, open_signal: Signal) -> void:
+	button.toggled.connect(func(on: bool):
+		if on and Time.get_ticks_msec() - int(_popup_closed_at.get(popup, -100000)) < 250:
+			button.set_pressed_no_signal(false)
+			return
+		if on:
+			_open_under(popup, button)
+		elif popup.visible:
+			popup.hide()
+		open_signal.emit(on))
+	popup.popup_hide.connect(func():
+		_popup_closed_at[popup] = Time.get_ticks_msec()
+		if button.button_pressed:
+			button.set_pressed_no_signal(false)
+			open_signal.emit(false))
+
+## Opens `popup` just below `anchor` (MenuButton's placement).
+func _open_under(popup: Popup, anchor: Control) -> void:
+	if not anchor.is_inside_tree():
+		return
+	var below := anchor.get_screen_position() + Vector2(0, anchor.size.y * anchor.get_global_transform().get_scale().y)
+	popup.reset_size()
+	popup.position = Vector2i(below)
+	popup.popup()
 
 ## Reflects materials dock open/closed state on the button.
 func set_materials_dock_active(active: bool) -> void:
@@ -925,6 +967,8 @@ func set_materials_dock_active(active: bool) -> void:
 func set_settings_panel_open(open: bool) -> void:
 	if _btn_settings != null and _btn_settings.button_pressed != open:
 		_btn_settings.set_pressed_no_signal(open)
+	if not open and display_popup.visible:
+		display_popup.hide()
 
 func new_shape_button() -> MenuButton:
 	return _btn_new_shape

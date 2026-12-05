@@ -1,0 +1,140 @@
+## PBGridPopup — the Grid Settings popover, opened from the toolbar's grid
+## button. Instant-apply: every control emits grid_setting_changed as it
+## changes (no Apply/Cancel), Reset restores the defaults, and the popover
+## closes when the user clicks away or presses Esc.
+##
+## User feedback (v0.9.192+sketchy.3): these settings were a section of the
+## in-viewport overlay, which stacked them with the creation hint and Edit
+## Properties into one box under a single title. They have a surface of their
+## own now; the overlay keeps what belongs to the selected mesh.
+@tool
+class_name PBGridPopup
+extends PopupPanel
+
+## A grid setting changed (key matches a PBGrid property, or "elevation" for
+## the grid's origin.y).
+signal grid_setting_changed(key: StringName, value: float)
+
+## Reset restores all grid defaults.
+signal grid_reset_pressed
+
+## Setting key -> its control (CheckBox or SpinBox).
+var controls: Dictionary = {}
+var _step_label: Label
+
+func _init() -> void:
+	name = "GridPopup"
+	_build()
+
+func _build() -> void:
+	var box := VBoxContainer.new()
+	box.name = "Content"
+	box.add_theme_constant_override("separation", 4)
+	box.custom_minimum_size = Vector2(260, 0) * PBIcons.editor_scale()
+	add_child(box)
+
+	var title := Label.new()
+	title.name = "Title"
+	title.text = "Grid Settings"
+	box.add_child(title)
+
+	# The toggles, in a row of their own: in the 2-column grid below their odd
+	# count pushed every label/value pair one cell over.
+	var toggles := HFlowContainer.new()
+	toggles.name = "GridToggles"
+	toggles.add_theme_constant_override("h_separation", 12)
+	box.add_child(toggles)
+	_add_check(toggles, &"enabled", "GridSnap", "Snap", "Element drags and shape creation quantize to the grid step (Y)")
+	_add_check(toggles, &"draw_on_grid", "GridOnGrid", "Draw On Grid", "New shapes draw on the grid plane at its elevation (G)")
+	_add_check(toggles, &"show_grid", "GridShow", "Show Grid", "Draw the PoiBuilder grid while editing")
+
+	# Numeric rows: label, value.
+	var rows := GridContainer.new()
+	rows.name = "GridRows"
+	rows.columns = 2
+	rows.add_theme_constant_override("h_separation", 8)
+	rows.add_theme_constant_override("v_separation", 2)
+	box.add_child(rows)
+
+	var unit_spin := _add_spin(rows, &"unit", "GridUnit", "Unit", 0.25, 64.0, 0.25, "m",
+		"Major grid unit in meters (Shift+= / Shift+- doubles/halves)")
+	unit_spin.value_changed.connect(func(v: float): grid_setting_changed.emit(&"unit", v))
+
+	var subdiv_spin := _add_spin(rows, &"subdivisions", "GridSubdiv", "Subdivisions", 1, 128, 1, "",
+		"Subdivisions per unit — snap step = unit / subdivisions (= / - keys)")
+	subdiv_spin.value_changed.connect(func(v: float): grid_setting_changed.emit(&"subdivisions", v))
+
+	# A Range snaps to min + k * step: with step 5 above a minimum of 1 the
+	# default 15 showed as 16. Whole degrees, arrows still stepping by 5.
+	var rot_spin := _add_spin(rows, &"rotate_step_deg", "GridRotStep", "Rotate step", 1.0, 90.0, 1.0, "°",
+		"Rotation snap step in degrees")
+	rot_spin.custom_arrow_step = 5.0
+	rot_spin.value_changed.connect(func(v: float): grid_setting_changed.emit(&"rotate_step_deg", v))
+
+	# Elevation. Its arrows step by one snap step (sync_grid sets the step).
+	var elev_spin := _add_spin(rows, &"elevation", "GridElevation", "Elevation", -1000.0, 1000.0, 0.2, "m",
+		"Grid elevation (drawing plane height when elevating the grid — the arrows or [ / ] step it by one snap step, \\ resets)")
+	elev_spin.value_changed.connect(func(v: float): grid_setting_changed.emit(&"elevation", v))
+
+	# Readout + reset row
+	var footer := HBoxContainer.new()
+	footer.add_theme_constant_override("separation", 6)
+	box.add_child(footer)
+	_step_label = Label.new()
+	_step_label.name = "GridStepReadout"
+	_step_label.add_theme_color_override("font_color", Color(1, 1, 1, 0.7))
+	footer.add_child(_step_label)
+	var space := Control.new()
+	space.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	footer.add_child(space)
+	var reset_btn := Button.new()
+	reset_btn.name = "GridReset"
+	reset_btn.text = "Reset"
+	reset_btn.focus_mode = Control.FOCUS_NONE
+	reset_btn.tooltip_text = "Reset all grid settings to defaults (1m unit, 5 subdivisions, 0 elevation, snapping on)"
+	reset_btn.pressed.connect(func(): grid_reset_pressed.emit())
+	footer.add_child(reset_btn)
+
+func _add_check(parent: Control, key: StringName, node_name: String, text: String, tip: String) -> CheckBox:
+	var check := CheckBox.new()
+	check.name = node_name
+	check.text = text
+	check.tooltip_text = tip
+	check.focus_mode = Control.FOCUS_NONE
+	check.toggled.connect(func(on: bool): grid_setting_changed.emit(key, 1.0 if on else 0.0))
+	parent.add_child(check)
+	controls[key] = check
+	return check
+
+func _add_spin(rows: GridContainer, key: StringName, node_name: String, caption: String,
+		min_v: float, max_v: float, step: float, suffix: String, tip: String) -> SpinBox:
+	var label := Label.new()
+	label.text = caption
+	label.add_theme_color_override("font_color", Color(1, 1, 1, 0.7))
+	rows.add_child(label)
+	var spin := SpinBox.new()
+	spin.name = node_name
+	spin.min_value = min_v
+	spin.max_value = max_v
+	spin.step = step
+	spin.suffix = suffix
+	spin.tooltip_text = tip
+	spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rows.add_child(spin)
+	controls[key] = spin
+	return spin
+
+## Mirrors PBGrid into the controls WITHOUT re-emitting grid_setting_changed.
+func sync_grid(g: PBGrid) -> void:
+	if g == null:
+		return
+	controls[&"enabled"].set_pressed_no_signal(g.enabled)
+	controls[&"draw_on_grid"].set_pressed_no_signal(g.draw_on_grid)
+	controls[&"show_grid"].set_pressed_no_signal(g.show_grid)
+	controls[&"unit"].set_value_no_signal(g.unit)
+	controls[&"subdivisions"].set_value_no_signal(float(g.subdivisions))
+	controls[&"rotate_step_deg"].set_value_no_signal(g.rotate_step_deg)
+	var elev_spin: SpinBox = controls[&"elevation"]
+	elev_spin.step = g.step()
+	elev_spin.set_value_no_signal(g.origin.y)
+	_step_label.text = "step %sm" % str(snappedf(g.step(), 0.0001))

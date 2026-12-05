@@ -2537,11 +2537,11 @@ func _run() -> void:
 		var probe: Dictionary = plugin._pick_paint_surface(cam3, sprite_pt)
 		_fail("BILLBOARD-PAINT: paintable=%s reason='%s' pt=%s pick=%s" % [
 			str(pc_ps.paintable), pc_ps.blocked_reason, str(sprite_pt), str(probe.get("mesh", null))])
-	if plugin.tool_overlay != null and plugin.tool_overlay.has_creation_extents() \
-			and plugin.tool_overlay._extents_label.text.contains("Not paintable"):
-		_pass("BILLBOARD-PAINT: the overlay says why (%s)" % plugin.tool_overlay._extents_label.text)
+	if plugin.mode_banner != null and plugin.mode_banner.visible \
+			and plugin.mode_banner.text.contains("Not paintable"):
+		_pass("BILLBOARD-PAINT: the banner says why (%s)" % plugin.mode_banner.text)
 	else:
-		_fail("BILLBOARD-PAINT: no overlay line explaining the refusal")
+		_fail("BILLBOARD-PAINT: no banner line explaining the refusal")
 	_mouse_button(sprite_pt, true)
 	await _frames(6)
 	_mouse_button(sprite_pt, false)

@@ -28,8 +28,7 @@ func test_default_null_editor_does_not_crash():
 	var overlay := _make_overlay()
 	overlay.refresh()
 	assert_not_null(overlay.title_label, "Title label must exist")
-	assert_true(overlay.title_label.text.begins_with("PoiBuilder v"),
-		"Title shows the plugin version")
+	assert_eq(overlay.title_label.text, "PoiBuilder", "Title names the panel (the version is in the toolbar)")
 
 func test_is_panel_container_stopping_mouse():
 	var overlay := _make_overlay()
@@ -434,39 +433,31 @@ func test_unpinned_pristine_shape_does_not_force_overlay_visible():
 	assert_false(overlay.visible, "Unpinned panel does not pop up uninvited on pristine shape with no elements selected")
 
 # ==============================================================================
-# Grid Settings panel (user feedback, v0.9.192+sketchy.2)
+# The split (v0.9.192+sketchy.3): settings and the creation hint live elsewhere
 # ==============================================================================
 
-func test_grid_panel_rows_pair_each_label_with_its_value():
+## Grid and Display Settings are popovers on the toolbar and the creation
+## hint is the viewport banner; this panel used to stack them into one box.
+func test_overlay_has_no_settings_or_creation_rows():
 	var overlay := _make_overlay()
-	overlay.open_grid()
-	var rows: GridContainer = overlay._grid_section.get_node("GridRows")
-	assert_eq(rows.get_child_count() % 2, 0, "every grid row is label + value")
-	var labels: Array = []
-	for i in range(0, rows.get_child_count(), 2):
-		assert_true(rows.get_child(i) is Label, "column 1 holds a label: %s" % rows.get_child(i))
-		assert_true(rows.get_child(i + 1) is SpinBox, "column 2 holds its spin box: %s" % rows.get_child(i + 1))
-		labels.append((rows.get_child(i) as Label).text)
-	assert_eq(labels, ["Unit", "Subdivisions", "Rotate step", "Elevation"])
-	for key in ["enabled", "draw_on_grid", "show_grid"]:
-		assert_false(rows.is_ancestor_of(overlay._grid_controls[key]),
-			"the %s toggle sits outside the label/value grid (its odd count shifted the pairs)" % key)
+	for node_name in ["GridSnap", "GridUnit", "GridSection", "SettingsSection", "GridOpacity", "CreationRow", "ExtentsRow"]:
+		assert_eq(overlay.find_children(node_name, "", true, false).size(), 0, "%s is not in the overlay" % node_name)
+	assert_false("grid_setting_changed" in overlay.get_signal_list().map(func(d): return d["name"]), "no grid signal")
 
-func test_grid_panel_has_no_second_pair_of_elevation_arrows():
+func test_a_running_creation_session_keeps_its_params_modal():
+	var s := _make_editor_with_cube()
+	var ed: PBEditor = s["ed"]
 	var overlay := _make_overlay()
-	for b in overlay._grid_section.find_children("*", "Button", true, false):
-		assert_false((b as Button).text in ["▼", "▲"], "no raise/lower buttons beside the spin box's own arrows")
-
-func test_title_names_the_open_settings_panel():
-	var overlay := _make_overlay()
-	overlay.open_grid()
-	assert_eq(overlay.title_label.text, "Grid Settings")
-	overlay.open_settings()
-	assert_eq(overlay.title_label.text, "Grid & Display Settings")
-	overlay.close_grid()
-	assert_eq(overlay.title_label.text, "Display Settings")
-	overlay.close_settings()
-	assert_true(overlay.title_label.text.begins_with("PoiBuilder v"), "back to the version")
+	overlay.editor = ed
+	overlay.open_params("Cube", [{"name": "width", "label": "Width", "min": 0.1, "max": 10.0, "step": 0.1}], {"width": 1.0})
+	# The plugin marks the session running before the mesh changes.
+	overlay.creation_active = true
+	ed.active_mesh = null
+	overlay.refresh()
+	assert_true(overlay.params_open, "the creation session's modal survives a moment with no active mesh")
+	overlay.creation_active = false
+	overlay.refresh()
+	assert_false(overlay.params_open, "with no session, a modal whose mesh went away closes")
 
 func test_collapse_shrinks_the_panel_to_its_header():
 	var parent := Control.new()
@@ -474,7 +465,9 @@ func test_collapse_shrinks_the_panel_to_its_header():
 	add_child_autofree(parent)
 	var overlay := PBToolOverlay.new()
 	parent.add_child(overlay)
-	overlay.open_grid()
+	overlay.open_params("Cube", [{"name": "width", "label": "Width", "min": 0.1, "max": 10.0, "step": 0.1},
+		{"name": "height", "label": "Height", "min": 0.1, "max": 10.0, "step": 0.1},
+		{"name": "depth", "label": "Depth", "min": 0.1, "max": 10.0, "step": 0.1}], {"width": 1.0, "height": 1.0, "depth": 1.0})
 	await wait_process_frames(3)
 	var open_height := overlay.size.y
 	overlay._on_collapse_pressed()
@@ -485,13 +478,3 @@ func test_collapse_shrinks_the_panel_to_its_header():
 	overlay._on_collapse_pressed()
 	await wait_process_frames(3)
 	assert_almost_eq(overlay.size.y, open_height, 1.0, "expanding restores the height")
-
-## A Range snaps to min + k * step: Rotate step (min 1, step 5) showed the
-## default 15 as 16.
-func test_rotate_step_shows_the_grid_value():
-	var overlay := _make_overlay()
-	var g := PBGrid.new()
-	g.rotate_step_deg = 15.0
-	overlay.sync_grid(g)
-	assert_eq(overlay._grid_controls["rotate_step_deg"].value, 15.0, "15 degrees shows as 15")
-	assert_eq(overlay._grid_controls["rotate_step_deg"].custom_arrow_step, 5.0, "the arrows still step by 5")

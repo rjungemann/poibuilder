@@ -185,7 +185,8 @@ origin/elevation is session-only on purpose.
 - PBLogger (categories `plugin/core/mesh_ops/selection/undo/tools/render/
   io/telemetry`) → Godot console. `POIBUILDER_DEBUG=1` enables verbose.
   `PB_BEVEL_TRACE=1` is a separate legacy trace channel in `pb_bevel.gd`.
-- The overlay title shows PLUGIN_VERSION — a stale build is immediately
+- The toolbar logo's tooltip shows PLUGIN_VERSION (the overlay title did
+  until v0.9.192+sketchy.3) — a stale build is immediately
   obvious when behavior "doesn't match" what was fixed (this is why every
   round bumps the version).
 

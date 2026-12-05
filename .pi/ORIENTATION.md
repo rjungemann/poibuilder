@@ -92,8 +92,9 @@ broke it. Do not be the next one.
    `addons/poibuilder/docs-site/`) stays gitignored.
 5. **Version bump every round; commit trailer every commit.** Bump `VERSION`
    (poibuilder_plugin.gd), `PLUGIN_VERSION` (pb_editor.gd), and plugin.cfg's
-   `version` TOGETHER at the start of every fix/UX round — the overlay title
-   is how the human verifies they are running the new build (rounds 2–3 of
+   `version` TOGETHER at the start of every fix/UX round — the toolbar logo's
+   tooltip (the overlay title until v0.9.192+sketchy.3) is how the human
+   verifies they are running the new build (rounds 2–3 of
    v0.9.0 skipped this and shipped fixes the human never received). Every
    commit ends with a blank line plus a `Co-authored-by` trailer naming the
    model that wrote it:

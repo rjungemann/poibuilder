@@ -208,6 +208,25 @@ func test_active_paint_card_is_outlined_without_a_badge():
 		assert_eq((outlined[0] as Button).icon, dock.paint_controller.paint_texture, "the active brush texture's card")
 		assert_true((outlined[0] as Button).tooltip_text.contains("active paint brush"), "and its tooltip says so")
 
+## The default material's star sits small in its card's top-left corner
+## (as a "★" Label, the fallback font's wide glyph box centred it on the
+## thumbnail).
+func test_default_star_is_a_small_corner_icon():
+	dock.refresh_materials()
+	await wait_process_frames(1)
+	var badges: Array = []
+	for b: Button in _live_cards():
+		var badge := b.get_node_or_null("DefaultBadge")
+		if badge != null:
+			badges.append(badge)
+			assert_true(b.tooltip_text.contains("default material"), "the default card's tooltip says so")
+	assert_eq(badges.size(), 1, "one default card")
+	if badges.size() == 1:
+		var star: TextureRect = badges[0]
+		assert_not_null(star.texture, "drawn from an icon, not a font glyph")
+		assert_lte(star.position.x + star.position.y, 8.0, "in the corner: %s" % star.position)
+		assert_lte(star.size.x, 16.0, "small: %s" % star.size)
+
 func _live_cards() -> Array:
 	var out: Array = []
 	for c in dock._material_grid.get_children():

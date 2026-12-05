@@ -107,7 +107,7 @@ var _last_scroll_scan_msec: int = -10000
 func _get_plugin_name() -> String:
 	return "PoiBuilder"
 
-const VERSION := "0.9.192+sketchy.2"
+const VERSION := "0.9.192+sketchy.3"
 
 ## How shapes are drawn: 0 = drag a base (ProBuilder, default), 1 = edge
 ## first (GoBuild: click an edge at any angle, pull the depth, then height).
@@ -196,7 +196,14 @@ func _enter_tree():
 	toolbar.grid_panel_toggled.connect(_on_grid_panel_toggled)
 	toolbar.materials_dock_requested.connect(focus_material_dock)
 	toolbar.uv_editor_requested.connect(focus_uv_editor)
-	toolbar.settings_panel_toggled.connect(_on_settings_panel_toggled)
+	# Grid and Display Settings: popovers on the toolbar (they used to be
+	# sections of the overlay, stacked with whatever else it showed).
+	toolbar.grid_popup.grid_setting_changed.connect(_on_grid_ui_setting)
+	toolbar.grid_popup.grid_reset_pressed.connect(_on_grid_reset)
+	toolbar.grid_popup.sync_grid(grid)
+	toolbar.display_popup.display_setting_changed.connect(_on_display_setting_changed)
+	toolbar.display_popup.display_reset_pressed.connect(_on_display_reset)
+	toolbar.display_popup.env_preset_requested.connect(_on_env_preset_requested)
 	toolbar.export_requested.connect(_on_export_requested)
 	toolbar.docs_requested.connect(_on_docs_requested)
 	toolbar.env_preset_requested.connect(_on_env_preset_requested)
@@ -243,12 +250,6 @@ func _enter_tree():
 	tool_overlay.param_changed.connect(_on_param_changed)
 	tool_overlay.edit_params_requested.connect(_on_edit_params_requested)
 	tool_overlay.edit_emitter_requested.connect(_on_edit_emitter_requested)
-	tool_overlay.grid_setting_changed.connect(_on_grid_ui_setting)
-	tool_overlay.grid_reset_pressed.connect(_on_grid_reset)
-	tool_overlay.sync_grid(grid)
-	tool_overlay.display_setting_changed.connect(_on_display_setting_changed)
-	tool_overlay.display_reset_pressed.connect(_on_display_reset)
-	tool_overlay.env_preset_requested.connect(_on_env_preset_requested)
 	_load_display_settings()
 	_add_overlay_to_3d_viewport(tool_overlay)
 
@@ -258,8 +259,8 @@ func _enter_tree():
 	_cursor_extents_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_cursor_extents_label.add_theme_color_override("font_color", Color.WHITE)
 	_cursor_extents_label.add_theme_color_override("font_outline_color", Color.BLACK)
-	_cursor_extents_label.add_theme_constant_override("outline_size", 8)
-	_cursor_extents_label.add_theme_font_size_override("font_size", 14)
+	_cursor_extents_label.add_theme_constant_override("outline_size", roundi(8 * PBIcons.editor_scale()))
+	_cursor_extents_label.add_theme_font_size_override("font_size", roundi(14 * PBIcons.editor_scale()))
 	_cursor_extents_label.visible = false
 	_cursor_extents_label.z_index = 100
 	_add_overlay_to_3d_viewport(_cursor_extents_label)
@@ -832,8 +833,7 @@ func _on_grid_changed() -> void:
 			_settings.set_setting(GRID_SETTING_PREFIX + key, grid.get(key))
 	if toolbar != null:
 		toolbar.sync_grid(grid)
-	if tool_overlay != null:
-		tool_overlay.sync_grid(grid)
+		toolbar.grid_popup.sync_grid(grid)
 	if logger != null:
 		logger.info("grid", "unit=%s subdivs=%d step=%s snap=%s on_grid=%s show=%s elev=%s rot_step=%s" % [
 			str(grid.unit), grid.subdivisions, str(grid.step()), str(grid.enabled),
@@ -1478,19 +1478,14 @@ func _attach_grid_view_scenario() -> void:
 		if w3d != null:
 			grid_view.attach_scenario(w3d.get_scenario())
 
-## Grid panel button on the toolbar toggles the overlay's grid section.
+## Whether the Grid Settings popover is open: the grid draws while it is, so
+## the settings show their effect.
 var _grid_panel_open := false
 
 func _on_grid_panel_toggled(open: bool) -> void:
 	_grid_panel_open = open
-	if open:
-		tool_overlay.panel_enabled = true
-		toolbar.set_overlay_pinned(true)
-		tool_overlay.open_grid()
-	else:
-		tool_overlay.close_grid()
 
-## Instant-apply grid edits from the overlay panel (no Apply/Cancel).
+## Instant-apply grid edits from the Grid Settings popover (no Apply/Cancel).
 func _on_grid_ui_setting(key: StringName, value: float) -> void:
 	match key:
 		&"enabled":
@@ -1631,13 +1626,6 @@ func _on_reset_panel_requested() -> void:
 		if logger:
 			logger.info("plugin", "Overlay panel recovered to bottom-left corner")
 
-func _on_settings_panel_toggled(open: bool) -> void:
-	if tool_overlay == null:
-		return
-	if open:
-		tool_overlay.open_settings()
-	else:
-		tool_overlay.close_settings()
 func _on_env_preset_requested(preset_name: String) -> void:
 	var root: Node3D = null
 	if Engine.is_editor_hint():
@@ -1659,8 +1647,8 @@ func _on_env_preset_requested(preset_name: String) -> void:
 	var norm_name: String = res.get("preset", preset_name)
 	if toolbar != null:
 		toolbar.set_env_preset(norm_name)
-	if tool_overlay != null:
-		tool_overlay.set_active_env_preset(norm_name)
+	if toolbar != null:
+		toolbar.display_popup.set_active_env_preset(norm_name)
 	if logger:
 		logger.info("env", "Applied environment preset '%s'" % norm_name)
 
@@ -1734,7 +1722,7 @@ func _load_display_settings() -> void:
 
 	grid_view.grid_opacity = grid_op
 	gizmo_plugin.apply_display_opacities(wire_op, sel_op, hov_op)
-	tool_overlay.sync_display_settings(grid_op, wire_op, sel_op, hov_op)
+	toolbar.display_popup.sync_display_settings(grid_op, wire_op, sel_op, hov_op)
 
 func _on_display_setting_changed(setting_name: StringName, value: float) -> void:
 	match setting_name:
@@ -1763,7 +1751,7 @@ func _on_display_reset() -> void:
 	_on_display_setting_changed(&"wireframe_opacity", 0.7)
 	_on_display_setting_changed(&"selection_opacity", 0.25)
 	_on_display_setting_changed(&"hover_opacity", 0.25)
-	tool_overlay.sync_display_settings(0.7, 0.7, 0.25, 0.25)
+	toolbar.display_popup.sync_display_settings(0.7, 0.7, 0.25, 0.25)
 
 ## Focuses the Material & UV dock (opening it if the user closed it).
 func focus_material_dock() -> void:
@@ -2763,9 +2751,21 @@ func set_placement_style(style: int) -> void:
 
 ## Feeds the overlay's creation row so an armed/dragging session is never
 ## invisible (a sticky armed state used to swallow clicks "silently").
+## What the creation session expects next, and the live extents / paint
+## readout under it: both show in the viewport's top banner (they were rows of
+## the overlay panel until v0.9.192+sketchy.3).
+var _creation_hint_text := ""
+var _creation_extents_text := ""
+
 func _set_creation_hint(text: String) -> void:
+	_creation_hint_text = text
 	if tool_overlay != null:
-		tool_overlay.set_creation_hint(text)
+		tool_overlay.creation_active = text != ""
+	_update_mode_banner()
+
+func _set_creation_extents(text: String) -> void:
+	_creation_extents_text = text
+	_update_mode_banner()
 
 func _creation_input(camera: Camera3D, event: InputEvent) -> int:
 	if event is InputEventWithModifiers:
@@ -2987,7 +2987,7 @@ func _refresh_preview() -> void:
 	# rebuild alone never redraws it.
 	node.update_gizmos()
 	if tool_overlay != null:
-		tool_overlay.set_creation_extents(shape_creator.get_extents_readout())
+		_set_creation_extents(shape_creator.get_extents_readout())
 func _creation_motion(camera: Camera3D, screen_pos: Vector2) -> void:
 	var ray_o: Vector3 = camera.project_ray_origin(screen_pos)
 	var ray_d: Vector3 = camera.project_ray_normal(screen_pos)
@@ -3198,7 +3198,7 @@ func _creation_confirm() -> void:
 	undo.commit_action()
 	_set_creation_hint("")
 	if tool_overlay != null:
-		tool_overlay.set_creation_extents("")
+		_set_creation_extents("")
 	if _cursor_extents_label != null:
 		_cursor_extents_label.visible = false
 	shape_creator.show_height_plane = false
@@ -3269,7 +3269,7 @@ func _creation_abort(reason: String) -> void:
 	_clear_creation_hover()
 	_set_creation_hint("")
 	if tool_overlay != null:
-		tool_overlay.set_creation_extents("")
+		_set_creation_extents("")
 	if _cursor_extents_label != null:
 		_cursor_extents_label.visible = false
 	shape_creator.show_height_plane = false
@@ -3288,7 +3288,7 @@ func _finish_creation_session(node: PBMesh) -> void:
 	_clear_creation_hover()
 	_set_creation_hint("")
 	if tool_overlay != null:
-		tool_overlay.set_creation_extents("")
+		_set_creation_extents("")
 	if _cursor_extents_label != null:
 		_cursor_extents_label.visible = false
 	shape_creator.show_height_plane = false
@@ -3799,22 +3799,25 @@ func _rearm_shape_mode_after_session_end(reason: String) -> void:
 		return
 	_arm_shape_mode_shape()
 
-## The top-center banner: one exit reminder for every placement mode (which
-## mode is active is obvious from the dock's highlighted tab — repeating it,
-## or the armed shape's name, was noise).
+## The top-center banner: the creation session's hint (or, in a placement
+## mode with no session, how to leave it) and the live extents / paint readout
+## on a second line.
 func _update_mode_banner() -> void:
 	if mode_banner == null or not is_instance_valid(mode_banner):
 		return
-	if material_dock == null or not is_instance_valid(material_dock):
-		mode_banner.set_hint("")
-		return
-	match material_dock.dock_mode:
-		PBMaterialDock.DockMode.PAINT, PBMaterialDock.DockMode.STAMP, \
-		PBMaterialDock.DockMode.SPRITE, PBMaterialDock.DockMode.SHAPE, \
-		PBMaterialDock.DockMode.PARTICLE:
-			mode_banner.set_hint("Click the dock's Material mode to exit placement mode")
-		_:
-			mode_banner.set_hint("")
+	var placement := false
+	if material_dock != null and is_instance_valid(material_dock):
+		placement = material_dock.dock_mode in [PBMaterialDock.DockMode.PAINT,
+			PBMaterialDock.DockMode.STAMP, PBMaterialDock.DockMode.SPRITE,
+			PBMaterialDock.DockMode.SHAPE, PBMaterialDock.DockMode.PARTICLE]
+	var lines: PackedStringArray = []
+	if not _creation_hint_text.is_empty():
+		lines.append(_creation_hint_text + (" · Material tab exits" if placement else ""))
+	elif placement:
+		lines.append("Click the dock's Material mode to exit placement mode")
+	if not _creation_extents_text.is_empty():
+		lines.append(_creation_extents_text)
+	mode_banner.set_hint("\n".join(lines))
 
 func _start_sprite_tool() -> void:
 	if _params_session_kind != "" or (tool_overlay != null and tool_overlay.params_open):
@@ -4425,31 +4428,31 @@ func _sync_paint_readout() -> void:
 	if tool_overlay == null or paint_controller == null:
 		return
 	if not paint_controller.blocked_reason.is_empty():
-		tool_overlay.set_creation_extents("Not paintable: %s — painting would drop its alpha"
+		_set_creation_extents("Not paintable: %s — painting would drop its alpha"
 			% paint_controller.blocked_reason)
 		return
 	var mesh := paint_controller.target_mesh
 	if paint_controller.mode != PBPaintController.Mode.STAMP or mesh == null \
 			or mesh.pb_mesh_data == null or not paint_controller.paintable:
-		tool_overlay.set_creation_extents("")
+		_set_creation_extents("")
 		return
 	var data := mesh.pb_mesh_data
 	var face_idx := paint_controller.target_face_idx
 	if face_idx < 0 or face_idx >= data.faces.size():
-		tool_overlay.set_creation_extents("")
+		_set_creation_extents("")
 		return
 	var face := data.faces[face_idx]
 	var bounds := PBSplat.get_face_planar_bounds(data, face)
 	var mat := data.get_face_material(face)
 	if bounds.is_empty() or not PBSplat.is_splat_material(mat):
-		tool_overlay.set_creation_extents("")
+		_set_creation_extents("")
 		return
 	var dens := PBSplat.decal_density(mat as ShaderMaterial,
 			Vector2(bounds["range_u"], bounds["range_v"]))
 	if dens <= 0.0:
-		tool_overlay.set_creation_extents("")
+		_set_creation_extents("")
 		return
-	tool_overlay.set_creation_extents("Decal: %.0f texels/m%s" % [dens,
+	_set_creation_extents("Decal: %.0f texels/m%s" % [dens,
 		" — low for this face (the window is capped; a smaller painted span is sharper)"
 			if dens < PBSplat.DECAL_TEXELS_PER_M * 0.5 else ""])
 

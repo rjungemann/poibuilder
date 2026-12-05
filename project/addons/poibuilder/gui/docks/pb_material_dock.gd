@@ -1822,12 +1822,20 @@ func _create_material_card(mat: Material) -> Control:
 	elif mat == get_default_material():
 		is_default = true
 	if is_default:
-		var badge := Label.new()
-		badge.text = "★"
-		badge.add_theme_color_override("font_color", Color(1.0, 0.85, 0.2))
-		badge.add_theme_font_size_override("font_size", roundi(14 * PBIcons.editor_scale()))
-		badge.position = Vector2(4, 2)
+		# A small star icon pinned to the card's top-left corner. It was a "★"
+		# Label: the editor font has no star, and the fallback font's wide
+		# glyph box drew it over the middle of the thumbnail.
+		var ed_scale := PBIcons.editor_scale()
+		var badge := TextureRect.new()
+		badge.name = "DefaultBadge"
+		badge.texture = PBIcons.load_icon("icon_default_star.svg")
+		badge.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		badge.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		badge.position = Vector2(3, 3) * ed_scale
+		badge.size = Vector2(13, 13) * ed_scale
 		btn.add_child(badge)
+		tooltip += "\nThe default material for new shapes"
 	# Active selection badge for Paint / Stamp / Sprite
 	var is_active_paint := (dock_mode == DockMode.PAINT and paint_controller != null and tex != null and paint_controller.paint_texture == tex)
 	var is_active_stamp := (dock_mode == DockMode.STAMP and paint_controller != null and tex != null and paint_controller.stamp_texture == tex)

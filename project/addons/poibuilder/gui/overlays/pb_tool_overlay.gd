@@ -7,7 +7,11 @@
 ## - the shape-parameter MODAL (after creating a shape, or via Edit Params):
 ##   live-updating parameter controls with Apply/Cancel.
 ## Otherwise it hides itself, unless pinned via the toolbar's Panel toggle.
-## Mesh-op buttons live in the persistent toolbar, NOT here.
+## Mesh-op buttons live in the persistent toolbar, NOT here, and so do the
+## Grid and Display Settings (popovers from their toolbar buttons). The
+## creation hint and extents readout are the viewport's top banner
+## (PBModeBanner). Until v0.9.192+sketchy.3 all of those were sections of this
+## panel, and whichever were active stacked into one box under one title.
 ##
 ## The panel can be dragged by its header and collapsed to just the header.
 ## It only occupies its own rect — clicks on it are consumed, everything
@@ -39,14 +43,6 @@ signal params_applied
 ## Emitted when the user presses Cancel in the params modal.
 signal params_canceled
 
-## A grid setting changed in the grid panel (key matches a PBGrid property,
-## or "elevation" for the grid's origin.y). Instant-apply — the panel has no
-## Apply/Cancel.
-signal grid_setting_changed(key: StringName, value: float)
-
-## The panel's Reset button restores all grid defaults.
-signal grid_reset_pressed
-
 # ==============================================================================
 # UI
 # ==============================================================================
@@ -63,31 +59,16 @@ var _params_section: VBoxContainer
 var _params_title: Label
 var _params_grid: GridContainer
 var _params_hint: Label
-var _creation_row: HBoxContainer
-var _creation_label: Label
-var _extents_row: HBoxContainer
-var _extents_label: Label
 var _btn_edit_shape_props: Button
 var _btn_edit_emitter_props: Button
 var _current_param_defs: Dictionary = {}
-var _grid_section: VBoxContainer
-var _grid_step_label: Label
-var _grid_controls: Dictionary = {}
-
-## Grid settings panel state (opened by the toolbar Grid button).
-var grid_panel_open: bool = false
-
-## Display settings panel state (opened by the toolbar Settings button).
-var settings_panel_open: bool = false
-var _settings_section: VBoxContainer
-var _display_controls: Dictionary = {}
-
-signal display_setting_changed(setting_name: StringName, value: float)
-signal display_reset_pressed
 signal edit_params_requested()
 signal edit_emitter_requested()
-signal env_preset_requested(preset_name: String)
-var _env_buttons: Dictionary = {}
+
+## Whether a creation session is running (the plugin mirrors it; its hint and
+## extents show in the viewport banner). A params modal opened by a creation
+## session must survive the brief moment with no active mesh.
+var creation_active: bool = false
 
 ## param name -> SpinBox (rebuilt per params session)
 var _param_spinboxes: Dictionary = {}
@@ -233,7 +214,7 @@ func _ensure_ui() -> void:
 
 	title_label = Label.new()
 	title_label.name = "TitleLabel"
-	title_label.text = "PoiBuilder v%s" % PBEditor.PLUGIN_VERSION
+	title_label.text = "PoiBuilder"
 	title_label.add_theme_font_size_override("font_size", _font_px(13))
 	title_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	header.add_child(title_label)
@@ -292,35 +273,6 @@ func _ensure_ui() -> void:
 	drag_value_label.text = "—"
 	_drag_row.add_child(drag_value_label)
 
-	# CREATION row: what the shape-creation session expects next. Only while
-	# a session is running (the plugin feeds the text).
-	_creation_row = HBoxContainer.new()
-	_creation_row.name = "CreationRow"
-	_creation_row.add_theme_constant_override("separation", 8)
-	_body.add_child(_creation_row)
-	_creation_row.add_child(_make_row_label("Create"))
-	_creation_label = _make_value_label()
-	_creation_label.name = "CreationValue"
-	_creation_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	# Long hints MUST wrap: a one-line hint stretched the panel across the
-	# whole viewport (the Trim Walls hint). Cap the width and wrap.
-	_creation_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_creation_label.custom_minimum_size = Vector2(300, 0)
-	_creation_label.size_flags_horizontal = Control.SIZE_EXPAND | Control.SIZE_FILL
-	_creation_row.add_child(_creation_label)
-	_creation_row.visible = false
-
-	# EXTENTS row: live shape creation extents readout
-	_extents_row = HBoxContainer.new()
-	_extents_row.name = "ExtentsRow"
-	_extents_row.add_theme_constant_override("separation", 8)
-	_body.add_child(_extents_row)
-	_extents_row.add_child(_make_row_label("Extents"))
-	_extents_label = _make_value_label()
-	_extents_label.name = "ExtentsValue"
-	_extents_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_extents_row.add_child(_extents_label)
-	_extents_row.visible = false
 	# Shape properties edit button (shown when an unedited shape is selected)
 	_btn_edit_shape_props = Button.new()
 	_btn_edit_shape_props.name = "EditShapeProperties"
@@ -385,8 +337,6 @@ func _ensure_ui() -> void:
 	cancel_btn.pressed.connect(func(): params_canceled.emit())
 	buttons_row.add_child(cancel_btn)
 
-	_build_grid_section()
-	_build_settings_section()
 
 	_params_section.visible = false
 	_selection_row.visible = false
@@ -536,31 +486,6 @@ func _shrink_to_content() -> void:
 	reset_size.call_deferred()
 	_update_position_from_bottom_left.call_deferred()
 # ==============================================================================
-# Creation hint (what the session expects next)
-# ==============================================================================
-
-## Shows/hides the creation guidance row. Empty text hides it and lets the
-## panel auto-hide again.
-func set_creation_hint(text: String) -> void:
-	_ensure_ui()
-	_creation_label.text = text
-	_creation_row.visible = text != ""
-	update_visibility()
-
-func has_creation_hint() -> bool:
-	return _ui_built and _creation_row.visible
-
-func set_creation_extents(text: String) -> void:
-	_ensure_ui()
-	if _extents_label != null:
-		_extents_label.text = text
-	if _extents_row != null:
-		_extents_row.visible = text != ""
-	update_visibility()
-
-func has_creation_extents() -> bool:
-	return _ui_built and _extents_row != null and _extents_row.visible
-# ==============================================================================
 # Params session (modal)
 # ==============================================================================
 
@@ -688,322 +613,6 @@ func _on_param_toggled(pressed: bool, param_name: String) -> void:
 		param_changed.emit(param_name, 1.0 if pressed else 0.0)
 
 # ==============================================================================
-# Grid & Snapping panel (instant-apply, opened by the toolbar Grid button)
-# ==============================================================================
-
-## Builds the grid settings section (fixed controls, built once).
-func _build_grid_section() -> void:
-	_grid_section = VBoxContainer.new()
-	_grid_section.name = "GridSection"
-	_grid_section.add_theme_constant_override("separation", 3)
-	_body.add_child(_grid_section)
-
-	var title := Label.new()
-	title.text = "GRID & SNAPPING"
-	title.add_theme_font_size_override("font_size", _font_px(10))
-	title.add_theme_color_override("font_color", Color(1, 1, 1, 0.55))
-	_grid_section.add_child(title)
-
-	# Toggles, in a row of their own: inside the 2-column grid below, their odd
-	# count pushed every label/value pair after them one cell over (each label
-	# beside the wrong spin box).
-	var toggles := HFlowContainer.new()
-	toggles.name = "GridToggles"
-	toggles.add_theme_constant_override("h_separation", 8)
-	_grid_section.add_child(toggles)
-
-	var snap_check := CheckBox.new()
-	snap_check.name = "GridSnap"
-	snap_check.text = "Snap"
-	snap_check.tooltip_text = "Element drags and shape creation quantize to the grid step (Y)"
-	snap_check.focus_mode = Control.FOCUS_NONE
-	snap_check.toggled.connect(func(on: bool): grid_setting_changed.emit(&"enabled", 1.0 if on else 0.0))
-	toggles.add_child(snap_check)
-	_grid_controls["enabled"] = snap_check
-
-	var on_grid_check := CheckBox.new()
-	on_grid_check.name = "GridOnGrid"
-	on_grid_check.text = "Draw On Grid"
-	on_grid_check.tooltip_text = "New shapes draw on the grid plane at its elevation (G)"
-	on_grid_check.focus_mode = Control.FOCUS_NONE
-	on_grid_check.toggled.connect(func(on: bool): grid_setting_changed.emit(&"draw_on_grid", 1.0 if on else 0.0))
-	toggles.add_child(on_grid_check)
-	_grid_controls["draw_on_grid"] = on_grid_check
-
-	var show_check := CheckBox.new()
-	show_check.name = "GridShow"
-	show_check.text = "Show Grid"
-	show_check.tooltip_text = "Draw the PoiBuilder grid (cyan) while editing"
-	show_check.focus_mode = Control.FOCUS_NONE
-	show_check.toggled.connect(func(on: bool): grid_setting_changed.emit(&"show_grid", 1.0 if on else 0.0))
-	toggles.add_child(show_check)
-	_grid_controls["show_grid"] = show_check
-
-	# Numeric rows: label, value.
-	var rows := GridContainer.new()
-	rows.name = "GridRows"
-	rows.columns = 2
-	rows.add_theme_constant_override("h_separation", 8)
-	rows.add_theme_constant_override("v_separation", 2)
-	_grid_section.add_child(rows)
-
-	var unit_spin := SpinBox.new()
-	unit_spin.name = "GridUnit"
-	unit_spin.min_value = 0.25
-	unit_spin.max_value = 64.0
-	unit_spin.step = 0.25
-	unit_spin.suffix = "m"
-	unit_spin.tooltip_text = "Major grid unit in meters (Shift+= / Shift+- doubles/halves)"
-	unit_spin.value_changed.connect(func(v: float): grid_setting_changed.emit(&"unit", v))
-	rows.add_child(_make_row_label("Unit"))
-	rows.add_child(unit_spin)
-	_grid_controls["unit"] = unit_spin
-
-	var subdiv_spin := SpinBox.new()
-	subdiv_spin.name = "GridSubdiv"
-	subdiv_spin.min_value = 1
-	subdiv_spin.max_value = 128
-	subdiv_spin.step = 1
-	subdiv_spin.tooltip_text = "Subdivisions per unit — snap step = unit / subdivisions (= / - keys)"
-	subdiv_spin.value_changed.connect(func(v: float): grid_setting_changed.emit(&"subdivisions", v))
-	rows.add_child(_make_row_label("Subdivisions"))
-	rows.add_child(subdiv_spin)
-	_grid_controls["subdivisions"] = subdiv_spin
-
-	var rot_spin := SpinBox.new()
-	rot_spin.name = "GridRotStep"
-	rot_spin.min_value = 1.0
-	rot_spin.max_value = 90.0
-	# A Range snaps to min + k * step: with step 5 above a minimum of 1 the
-	# default 15 showed as 16. Whole degrees, arrows still stepping by 5.
-	rot_spin.step = 1.0
-	rot_spin.custom_arrow_step = 5.0
-	rot_spin.suffix = "°"
-	rot_spin.tooltip_text = "Rotation snap step in degrees"
-	rot_spin.value_changed.connect(func(v: float): grid_setting_changed.emit(&"rotate_step_deg", v))
-	rows.add_child(_make_row_label("Rotate step"))
-	rows.add_child(rot_spin)
-	_grid_controls["rotate_step_deg"] = rot_spin
-
-	# Elevation. Its arrows step by one snap step (sync_grid sets the spin's
-	# step), so it needs no raise/lower buttons of its own: those sat beside
-	# the spin box's arrows as a second pair.
-	var elev_spin := SpinBox.new()
-	elev_spin.name = "GridElevation"
-	elev_spin.min_value = -1000.0
-	elev_spin.max_value = 1000.0
-	elev_spin.step = 0.2
-	elev_spin.suffix = "m"
-	elev_spin.tooltip_text = "Grid elevation (drawing plane height when elevating the grid — the arrows or [ / ] step it by one snap step, \\ resets)"
-	elev_spin.value_changed.connect(func(v: float): grid_setting_changed.emit(&"elevation", v))
-	rows.add_child(_make_row_label("Elevation"))
-	rows.add_child(elev_spin)
-	_grid_controls["elevation"] = elev_spin
-
-	# Readout + reset row
-	var footer := HBoxContainer.new()
-	footer.add_theme_constant_override("separation", 6)
-	_grid_section.add_child(footer)
-	_grid_step_label = _make_value_label()
-	_grid_step_label.name = "GridStepReadout"
-	footer.add_child(_grid_step_label)
-	var space := Control.new()
-	space.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	footer.add_child(space)
-	var reset_btn := Button.new()
-	reset_btn.name = "GridReset"
-	reset_btn.text = "Reset"
-	reset_btn.focus_mode = Control.FOCUS_NONE
-	reset_btn.tooltip_text = "Reset all grid settings to defaults (1m unit, 5 subdivisions, 0 elevation, snapping on)"
-	reset_btn.pressed.connect(func(): grid_reset_pressed.emit())
-	footer.add_child(reset_btn)
-
-	_grid_section.visible = false
-
-## Builds the display settings section (grid, wireframe, selection, hover opacity).
-func _build_settings_section() -> void:
-	_settings_section = VBoxContainer.new()
-	_settings_section.name = "SettingsSection"
-	_settings_section.add_theme_constant_override("separation", 3)
-	_body.add_child(_settings_section)
-
-	var title := Label.new()
-	title.text = "DISPLAY SETTINGS"
-	title.add_theme_font_size_override("font_size", _font_px(10))
-	title.add_theme_color_override("font_color", Color(1, 1, 1, 0.55))
-	_settings_section.add_child(title)
-
-	var rows := GridContainer.new()
-	rows.columns = 2
-	rows.add_theme_constant_override("h_separation", 8)
-	rows.add_theme_constant_override("v_separation", 2)
-	_settings_section.add_child(rows)
-
-	# Grid Opacity (default 0.7)
-	var grid_spin := SpinBox.new()
-	grid_spin.name = "GridOpacity"
-	grid_spin.min_value = 0.0
-	grid_spin.max_value = 1.0
-	grid_spin.step = 0.05
-	grid_spin.value = 0.7
-	grid_spin.tooltip_text = "Master opacity for PoiBuilder 3D grid (default 0.7)"
-	grid_spin.value_changed.connect(func(v: float): display_setting_changed.emit(&"grid_opacity", v))
-	rows.add_child(_make_row_label("Grid Opacity"))
-	rows.add_child(grid_spin)
-	_display_controls["grid_opacity"] = grid_spin
-
-	# Wireframe Opacity
-	var wire_spin := SpinBox.new()
-	wire_spin.name = "WireframeOpacity"
-	wire_spin.min_value = 0.0
-	wire_spin.max_value = 1.0
-	wire_spin.step = 0.05
-	wire_spin.value = 0.7
-	wire_spin.tooltip_text = "Base mesh wireframe opacity"
-	wire_spin.value_changed.connect(func(v: float): display_setting_changed.emit(&"wireframe_opacity", v))
-	rows.add_child(_make_row_label("Wireframe"))
-	rows.add_child(wire_spin)
-	_display_controls["wireframe_opacity"] = wire_spin
-
-	# Selection Opacity (default 1.0 multiplier)
-	var sel_spin := SpinBox.new()
-	sel_spin.name = "SelectionOpacity"
-	sel_spin.min_value = 0.0
-	sel_spin.max_value = 2.0
-	sel_spin.step = 0.05
-	sel_spin.value = 0.25
-	sel_spin.tooltip_text = "Selection highlight opacity multiplier"
-	sel_spin.value_changed.connect(func(v: float): display_setting_changed.emit(&"selection_opacity", v))
-	rows.add_child(_make_row_label("Selection"))
-	rows.add_child(sel_spin)
-	_display_controls["selection_opacity"] = sel_spin
-
-	# Hover Opacity (default 1.0 multiplier)
-	var hover_spin := SpinBox.new()
-	hover_spin.name = "HoverOpacity"
-	hover_spin.min_value = 0.0
-	hover_spin.max_value = 2.0
-	hover_spin.step = 0.05
-	hover_spin.value = 0.25
-	hover_spin.tooltip_text = "Cursor hover highlight opacity multiplier"
-	hover_spin.value_changed.connect(func(v: float): display_setting_changed.emit(&"hover_opacity", v))
-	rows.add_child(_make_row_label("Hover"))
-	rows.add_child(hover_spin)
-	_display_controls["hover_opacity"] = hover_spin
-
-	# Time of Day (Environment) Presets
-	var env_sep := HSeparator.new()
-	_settings_section.add_child(env_sep)
-
-	var env_title := Label.new()
-	env_title.text = "TIME OF DAY (ENVIRONMENT)"
-	env_title.add_theme_font_size_override("font_size", _font_px(10))
-	env_title.add_theme_color_override("font_color", Color(1, 1, 1, 0.55))
-	_settings_section.add_child(env_title)
-
-	var tod_row := HBoxContainer.new()
-	tod_row.name = "TimeOfDayRow"
-	tod_row.add_theme_constant_override("separation", 4)
-	_settings_section.add_child(tod_row)
-
-	for p_name in ["dawn", "day", "dusk", "night"]:
-		var p: Dictionary = PBEnvironment.get_preset(p_name)
-		var btn := Button.new()
-		btn.name = "BtnEnv_" + p_name.capitalize()
-		btn.text = p.get("label", p_name.capitalize())
-		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		btn.focus_mode = Control.FOCUS_NONE
-		btn.tooltip_text = "Apply %s environment preset" % p.get("name", p_name)
-		btn.pressed.connect(func(): env_preset_requested.emit(p_name))
-		tod_row.add_child(btn)
-		_env_buttons[p_name] = btn
-	# Reset footer
-	var footer := HBoxContainer.new()
-	_settings_section.add_child(footer)
-	var space := Control.new()
-	space.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	footer.add_child(space)
-	var reset_btn := Button.new()
-	reset_btn.name = "DisplayReset"
-	reset_btn.text = "Reset"
-	reset_btn.focus_mode = Control.FOCUS_NONE
-	reset_btn.tooltip_text = "Reset display settings to defaults"
-	reset_btn.pressed.connect(func(): display_reset_pressed.emit())
-	footer.add_child(reset_btn)
-
-	_settings_section.visible = false
-
-func set_active_env_preset(preset_name: String) -> void:
-	for p_name in _env_buttons:
-		var btn: Button = _env_buttons[p_name]
-		if btn != null:
-			var active: bool = (p_name == preset_name.to_lower())
-			if active:
-				btn.add_theme_color_override("font_color", Color(0.2, 0.9, 1.0))
-			else:
-				btn.remove_theme_color_override("font_color")
-func open_settings() -> void:
-	settings_panel_open = true
-	panel_enabled = true
-	_ensure_ui()
-	_settings_section.visible = true
-	reset_size()
-	expand()
-	refresh()
-
-func close_settings() -> void:
-	settings_panel_open = false
-	if _ui_built:
-		_settings_section.visible = false
-	reset_size()
-	refresh()
-
-func sync_display_settings(grid_op: float, wire_op: float, sel_op: float, hov_op: float) -> void:
-	build_ui()
-	if _display_controls.has("grid_opacity"):
-		_display_controls["grid_opacity"].set_value_no_signal(grid_op)
-	if _display_controls.has("wireframe_opacity"):
-		_display_controls["wireframe_opacity"].set_value_no_signal(wire_op)
-	if _display_controls.has("selection_opacity"):
-		_display_controls["selection_opacity"].set_value_no_signal(sel_op)
-	if _display_controls.has("hover_opacity"):
-		_display_controls["hover_opacity"].set_value_no_signal(hov_op)
-
-## Opens the grid settings panel (toolbar Grid button).
-func open_grid() -> void:
-	grid_panel_open = true
-	panel_enabled = true
-	_ensure_ui()
-	_grid_section.visible = true
-	reset_size()
-	expand()
-	refresh()
-
-func close_grid() -> void:
-	grid_panel_open = false
-	if _ui_built:
-		_grid_section.visible = false
-	reset_size()
-	refresh()
-
-## Mirrors PBGrid into the panel controls WITHOUT re-emitting
-## grid_setting_changed (no-signal setters).
-func sync_grid(g: PBGrid) -> void:
-	if g == null:
-		return
-	build_ui()
-	_grid_controls["enabled"].set_pressed_no_signal(g.enabled)
-	_grid_controls["draw_on_grid"].set_pressed_no_signal(g.draw_on_grid)
-	_grid_controls["show_grid"].set_pressed_no_signal(g.show_grid)
-	_grid_controls["unit"].set_value_no_signal(g.unit)
-	_grid_controls["subdivisions"].set_value_no_signal(float(g.subdivisions))
-	_grid_controls["rotate_step_deg"].set_value_no_signal(g.rotate_step_deg)
-	var elev_spin: SpinBox = _grid_controls["elevation"]
-	elev_spin.step = g.step()
-	elev_spin.set_value_no_signal(g.origin.y)
-	_grid_step_label.text = "step %sm" % str(snappedf(g.step(), 0.0001))
-
-# ==============================================================================
 # Editor Binding
 # ==============================================================================
 
@@ -1055,7 +664,7 @@ func _on_editor_changed(_arg = null, _arg2 = null, _arg3 = null, _arg4 = null) -
 func refresh() -> void:
 	_ensure_ui()
 	# Self-heal stale params_open: if params_open is true but the editor deselects with no creation session active
-	if params_open and not params_sticky and editor != null and editor.active_mesh == null and not has_creation_hint() and not has_creation_extents():
+	if params_open and not params_sticky and editor != null and editor.active_mesh == null and not creation_active:
 		close_params()
 		return
 	var has_selection := false
@@ -1107,7 +716,7 @@ func refresh() -> void:
 		_btn_edit_emitter_props.visible = emitter_props_available and not params_open and not can_edit_props
 
 	# Content presence: is there anything meaningful to display in the body?
-	var has_content := params_open or grid_panel_open or settings_panel_open or has_creation_hint() or has_creation_extents() or dragging or has_selection or can_edit_props \
+	var has_content := params_open or dragging or has_selection or can_edit_props \
 			or (_btn_edit_emitter_props != null and _btn_edit_emitter_props.visible)
 
 	# "empty panel is auto collapsed to just the header, not displayed empty."
@@ -1120,38 +729,20 @@ func refresh() -> void:
 		_body.visible = not _user_collapsed
 		_collapse_btn.text = "▸" if _user_collapsed else "▾"
 		_collapse_btn.disabled = false
-	_update_title()
 	reset_size()
 	update_visibility()
 	reset_size.call_deferred()
 	_update_position_from_bottom_left.call_deferred()
 
-## The header names what the panel shows: a settings panel opened from the
-## toolbar by its name, otherwise the plugin and its version (how a human
-## tells which build is running).
-func _update_title() -> void:
-	if grid_panel_open and settings_panel_open:
-		title_label.text = "Grid & Display Settings"
-	elif grid_panel_open:
-		title_label.text = "Grid Settings"
-	elif settings_panel_open:
-		title_label.text = "Display Settings"
-	else:
-		title_label.text = "PoiBuilder v%s" % PBEditor.PLUGIN_VERSION
-
 ## Evaluates panel visibility.
 ## When panel_enabled is false (user toggled Panel off on toolbar), panel is strictly hidden.
-## Otherwise, shows if pinned, params open, creation hint, or if selection/drag is active on a mesh.
+## Otherwise, shows if pinned, params open, or if selection/drag is active on a mesh.
 func update_visibility() -> void:
 	if not panel_enabled:
 		visible = false
 		return
-	# Modal states: always show when a modal session is open
-	if params_open or grid_panel_open or settings_panel_open:
-		visible = true
-		return
-	var creation_active := has_creation_hint() or has_creation_extents()
-	if creation_active:
+	# A modal session always shows the panel.
+	if params_open:
 		visible = true
 		return
 	if editor == null:

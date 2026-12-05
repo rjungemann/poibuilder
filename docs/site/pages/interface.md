@@ -34,7 +34,7 @@ Scale tooltip, verbatim: axis handles scale freely; the **center square** scales
 | [[btn:uv::UV]] | Opens the 2D UV editor bottom panel. |
 | [[btn:panel::Panel]] | Pins the overlay so it does not auto-hide. |
 | [[btn:recover::Reset]] | Docks the overlay back to the bottom-left. |
-| [[btn:settings]] | Display: grid, wireframe, selection/hover opacity. |
+| [[btn:settings]] | Opens **Display Settings** under it: grid, wireframe, selection and hover opacity, Time of Day. |
 | [[btn:export]] | Dialog: PBM (default) or GLB — modern bake (lightmap-ready, first) / retro baked map (vertex-lit). |
 | [[btn:docs]] | Opens this site (bundled `docs-site/index.html`). |
 
@@ -63,6 +63,8 @@ A compact floating panel in the viewport.
   mode too; the emitter session stays open even while no mesh is selected.
 - Drag it by the header. Pin with [[btn:panel::Panel]]. Recover with [[btn:recover::Reset Panel]].
 
+Grid Settings and Display Settings are not in the overlay: each opens under its toolbar button and closes when you click away. The creation hint is in the banner at the top of the viewport. So the overlay only ever shows what belongs to the selected mesh.
+
 Params modal rules (do not mix these up):
 
 - **Shape create / Edit Params:** Apply commits, Cancel restores. Clicking elsewhere **cancels**.
@@ -90,6 +92,6 @@ Params modal rules (do not mix these up):
 
 ## Status
 
-During creation the overlay shows a hint (base drag, then height). Extents print in metres. Directional shapes (doors, stairs) display an orange facing arrow on the base plane; holding [[kbd:Ctrl]] locks the arrow direction so lateral sizing won't flip the facing. Environment presets write a scene meta the export reads. While a placement mode is armed (paint, stamp, sprite, shapes, particles) a small banner at the top of the viewport names it and how to leave it — it is a pure readout and never eats clicks.
+During creation the banner at the top of the viewport shows a hint (base drag, then height), with the extents in metres under it. Directional shapes (doors, stairs) display an orange facing arrow on the base plane; holding [[kbd:Ctrl]] locks the arrow direction so lateral sizing won't flip the facing. Environment presets write a scene meta the export reads. While a placement mode is armed (paint, stamp, sprite, shapes, particles) the same banner says how to leave it. It is a pure readout and never eats clicks.
 
 > [gotcha] The toolbar never hides. If a button is grey, read its tooltip — it is waiting for faces, or edges, or two objects.

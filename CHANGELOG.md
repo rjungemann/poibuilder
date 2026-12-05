@@ -3,6 +3,54 @@
 Historical record of development phases, sign-off rounds, and version notes (v0.7.0 through v0.9.105).
 Active project instructions and conventions live in [CLAUDE.md](CLAUDE.md).
 
+## v0.9.192+sketchy.3 — the overlay split: settings popovers, the creation hint in the banner
+Report: "the modal combines instead of showing more than one split modal" —
+with a shape armed, a mesh selected and Grid Settings open, the overlay
+stacked the creation hint, Edit Properties and the grid settings into one box
+under a title that named only one of them. Round 1 of the compact-UI plan
+(reviewed as mockups first; the user chose every recommended option).
+- **Grid Settings is a popover** (`PBGridPopup`, gui/overlays/pb_grid_popup.gd)
+  opened under the toolbar's grid button, and **Display Settings** (with Time
+  of Day) is another (`PBDisplayPopup`) under the settings button. Both are
+  instant-apply and close on a click away or Esc; the button stays pressed
+  while its popover is open and releases when it closes. A click on the button
+  that closed the popover by clicking away does not reopen it (250 ms guard).
+  The toolbar owns both (`grid_popup`, `display_popup`); the plugin wires their
+  signals where it wired the overlay's. The grid still draws while Grid
+  Settings is open. Opening it no longer pins the overlay.
+- **The creation hint and the extents / paint readout are the viewport
+  banner** (`PBModeBanner`): line 1 the session's hint (with "Material tab
+  exits" in a placement mode) or, with no session, how to leave placement mode;
+  line 2 the extents or paint readout ("Not paintable: …", "Decal: … texels/m").
+  The banner is a dark pill with its text at the editor scale (14 px at any
+  scale before); the cursor extents label follows the editor scale too.
+- **The overlay keeps the selection, the drag readout, Edit Properties and the
+  parameter modal**, titled "PoiBuilder". It lost the grid and display
+  sections, their signals and API, and the Create/Extents rows; a
+  `creation_active` flag (set by the plugin) keeps a creation session's modal
+  alive while no mesh is active, as the Create row's visibility did.
+- **The version** is in the toolbar logo's tooltip (the overlay title until
+  now); .pi/ORIENTATION.md rule 5 and the orientation notes say so.
+- **The default material's star** sits small in its card's top-left corner.
+  It was a "★" Label: the editor font has no star, and the fallback font's
+  48 px glyph box (at 175 %) centred it on the thumbnail. It is an icon now
+  (icons/icon_default_star.svg at the editor scale), and the card's tooltip
+  says it is the default material for new shapes.
+
+Tests: new suite test_pb_overlay_split.gd (label/value pairs and toggles in
+Grid Settings, no second elevation arrows, Rotate step shows 15, sync is
+silent and edits emit their key, Display Settings sync/emit/Time of Day, the
+toolbar hosts both popovers and a close releases the button without a
+reopen, the banner pill). test_pb_tool_overlay.gd: the title is "PoiBuilder",
+no settings or creation rows in the overlay, a creation session keeps its
+modal, collapse checked with a params modal. test_pb_material_dock_layout.gd:
+the star is a small corner icon. GUI harness: BILLBOARD-PAINT reads the
+refusal from the banner. Checked in a windowed editor at 175 %: the user's
+case shows the hint in the banner, Grid Settings as a native popup window
+under its button (button released and the grid panel flag cleared on close),
+Display Settings the same; the star at the card's corner.
+Docs: Grid and Interface pages.
+
 ## v0.9.192+sketchy.2 — toolbar rows and tooltips, the Grid Settings panel, palette cards
 ### Toolbar
 Report: "there's a separator at the beginning of a line, and there is one row
