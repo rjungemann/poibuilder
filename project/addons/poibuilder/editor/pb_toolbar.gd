@@ -75,10 +75,6 @@ signal split_rows_toggled(two_rows: bool)
 ## (row 3). They apply to the whole current scene selection.
 signal object_lit_toggled(pressed: bool)
 signal object_shadow_toggled(pressed: bool)
-# Icons
-# ==============================================================================
-
-const ICON_DIR := "res://addons/poibuilder/icons/"
 
 # ==============================================================================
 # Internal UI & Layout
@@ -211,7 +207,7 @@ func _build_ui() -> void:
 	_logo = TextureRect.new()
 	_logo.name = "Logo"
 	_logo.texture = _load_icon("pb_logo.svg")
-	_logo.custom_minimum_size = Vector2(18, 18)
+	_logo.custom_minimum_size = Vector2(18, 18) * PBIcons.editor_scale()
 	_logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_logo.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_logo.tooltip_text = "PoiBuilder"
@@ -635,10 +631,7 @@ func get_item_count() -> int:
 	return _row1.get_child_count() + _row2.get_child_count() + _row3.get_child_count() + (_row4.get_child_count() if _row4 != null else 0)
 
 static func _load_icon(icon_name: String) -> Texture2D:
-	var path := ICON_DIR + icon_name
-	if ResourceLoader.exists(path):
-		return load(path)
-	return null
+	return PBIcons.load_icon(icon_name)
 
 func _create_tool_button(text: String, tool: PBEditor.ToolMode, icon_name: String) -> Button:
 	var btn := Button.new()

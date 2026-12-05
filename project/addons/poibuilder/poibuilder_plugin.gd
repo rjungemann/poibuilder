@@ -107,7 +107,7 @@ var _last_scroll_scan_msec: int = -10000
 func _get_plugin_name() -> String:
 	return "PoiBuilder"
 
-const VERSION := "0.9.192"
+const VERSION := "0.9.192+sketchy.1"
 
 ## How shapes are drawn: 0 = drag a base (ProBuilder, default), 1 = edge
 ## first (GoBuild: click an edge at any angle, pull the depth, then height).
@@ -1846,9 +1846,9 @@ func _add_material_dock() -> void:
 		shell.set("layout_key", "Material & UV")
 		shell.set("default_slot", ClassDB.class_get_integer_constant("EditorDock", "DOCK_SLOT_RIGHT_BL"))
 		shell.set("available_layouts", ClassDB.class_get_integer_constant("EditorDock", "DOCK_LAYOUT_ALL"))
-		var icon_path := "res://addons/poibuilder/icons/icon_materials.svg"
-		if ResourceLoader.exists(icon_path):
-			shell.set("dock_icon", load(icon_path))
+		var dock_icon := PBIcons.load_icon("icon_materials.svg")
+		if dock_icon != null:
+			shell.set("dock_icon", dock_icon)
 		shell.set("content", material_dock)
 		shell.add_child(material_dock)
 		call("add_dock", shell)

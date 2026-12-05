@@ -225,7 +225,7 @@ func _ensure_ui() -> void:
 	header_bar.add_child(header)
 	var logo := TextureRect.new()
 	logo.texture = _load_icon("pb_logo.svg")
-	logo.custom_minimum_size = Vector2(16, 16)
+	logo.custom_minimum_size = Vector2(16, 16) * PBIcons.editor_scale()
 	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	logo.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -457,10 +457,7 @@ func ensure_visible_and_clamped() -> void:
 # ── UI helpers ────────────────────────────────────────────────────────────────
 
 static func _load_icon(icon_name: String) -> Texture2D:
-	var path := "res://addons/poibuilder/icons/" + icon_name
-	if ResourceLoader.exists(path):
-		return load(path)
-	return null
+	return PBIcons.load_icon(icon_name)
 
 func _make_row_label(text: String) -> Label:
 	var label := Label.new()

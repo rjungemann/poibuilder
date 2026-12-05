@@ -3,6 +3,23 @@
 Historical record of development phases, sign-off rounds, and version notes (v0.7.0 through v0.9.105).
 Active project instructions and conventions live in [CLAUDE.md](CLAUDE.md).
 
+## v0.9.192+sketchy.1 — icons at the editor scale (Team Sketchy fork)
+First round on the fork (rjungemann/poibuilder). The `+sketchy.N` build tag
+keeps the fork's versions apart from upstream's next release.
+
+### The addon's icons follow the editor scale
+Report (macOS, editor display scale 175 %): the toolbar's icons were tiny
+next to the engine's. The icons are 16 px SVGs imported at 1x, and their
+`.import` files (gitignored, so never shipped) leave
+`editor/scale_with_editor_scale` off, so they drew at 16 physical px beside the
+engine's 28. New `PBIcons` (editor/pb_icons.gd) rasterizes the source SVG at
+`EditorInterface.get_editor_scale()` (cached; at 100 % and outside the editor
+it returns the imported texture). The toolbar, overlay and UV editor's
+`_load_icon` and the dock's tab icon go through it, and the fixed pixel sizes
+next to icons (toolbar and overlay logo, UV editor icon buttons and
+separators) multiply by the scale. Checked in a windowed editor at 175 %: the
+toolbar's Move icon is 28x28, the same as the engine's ToolMove.
+
 ## v0.9.192 — docs match the release: new dock, edge-first, runtime effects, fresh screenshots
 Request: "double check that the docs match all the changes we've made since
 last release, including screenshots and the helper things to find stuff on the

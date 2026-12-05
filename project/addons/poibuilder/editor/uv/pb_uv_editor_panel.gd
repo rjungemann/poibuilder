@@ -11,17 +11,12 @@ class_name PBUvEditorPanel
 extends VBoxContainer
 
 
-const ICON_DIR := "res://addons/poibuilder/icons/"
-
 ## UV2 unwrap density: metres per lightmap texel (20 texels/m). Lower = sharper
 ## lightmaps and bigger atlases.
 const LIGHTMAP_TEXEL_SIZE := 0.05
 
 static func _load_icon(icon_name: String) -> Texture2D:
-	var path := ICON_DIR + icon_name
-	if ResourceLoader.exists(path):
-		return load(path)
-	return null
+	return PBIcons.load_icon(icon_name)
 
 func _create_icon_btn(name_id: String, icon_name: String, fallback_text: String, tip: String, toggle: bool = false) -> Button:
 	var btn := Button.new()
@@ -35,7 +30,7 @@ func _create_icon_btn(name_id: String, icon_name: String, fallback_text: String,
 	btn.toggle_mode = toggle
 	btn.tooltip_text = tip
 	btn.flat = true
-	btn.custom_minimum_size = Vector2(24, 24)
+	btn.custom_minimum_size = Vector2(24, 24) * PBIcons.editor_scale()
 	return btn
 # ==============================================================================
 # Signals
@@ -422,7 +417,7 @@ func _create_mode_btn(label: String, icon_name: String, mode: PBUvCanvas.SelectM
 	btn.button_group = _mode_group
 	btn.tooltip_text = tip
 	btn.flat = true
-	btn.custom_minimum_size = Vector2(24, 24)
+	btn.custom_minimum_size = Vector2(24, 24) * PBIcons.editor_scale()
 	btn.pressed.connect(func():
 		if canvas:
 			canvas.select_mode = mode
@@ -447,7 +442,7 @@ func _create_tool_btn(label: String, icon_name: String, mode: PBUvGizmo.ToolMode
 	btn.button_group = _tool_group
 	btn.tooltip_text = tip
 	btn.flat = true
-	btn.custom_minimum_size = Vector2(24, 24)
+	btn.custom_minimum_size = Vector2(24, 24) * PBIcons.editor_scale()
 	btn.pressed.connect(func(): if canvas: canvas.transform_tool = mode)
 	return btn
 
@@ -486,7 +481,7 @@ func _pb_mode_for_canvas_mode(mode: PBUvCanvas.SelectMode) -> int:
 	return PBEditor.SelectMode.OBJECT
 func _make_vsep() -> VSeparator:
 	var sep := VSeparator.new()
-	sep.custom_minimum_size = Vector2(0, 18)
+	sep.custom_minimum_size = Vector2(0, 18) * PBIcons.editor_scale()
 	sep.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	return sep
 
