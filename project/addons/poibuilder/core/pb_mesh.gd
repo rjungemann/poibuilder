@@ -158,6 +158,12 @@ func _is_instanced_content() -> bool:
 ## poibuilder_plugin.gd::_refresh_camera_scaled_gizmos.)
 
 func _validate_property(property: Dictionary) -> void:
+	# The compiled mesh isn't saved when the data is: _ready rebuilds it from
+	# pb_mesh_data (in the editor and in the game), so a saved copy was thrown
+	# away on every load and doubled the node's size in the scene file.
+	if property.name == "mesh" and pb_mesh_data != null:
+		property.usage &= ~PROPERTY_USAGE_STORAGE
+		return
 	if property.name == "collider_type":
 		if is_stairs():
 			property.hint = PROPERTY_HINT_ENUM

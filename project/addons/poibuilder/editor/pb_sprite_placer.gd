@@ -741,8 +741,20 @@ func finalize_placement() -> void:
 # Helper Material Factory
 # ==============================================================================
 
+## One material per texture, lit and billboard setting, shared by every
+## sprite that uses them: a new one per sprite kept identical sprites (a field
+## of grass) from batching, and the scene saved a copy of each. Nothing edits
+## these in place (Edit Params and the Lit toggle build or duplicate their own).
+static var _billboard_materials: Dictionary = {}
+
 static func create_billboard_material(tex: Texture2D, is_lit: bool, is_billboard: bool) -> StandardMaterial3D:
+	var key := [tex.resource_path if tex != null and not tex.resource_path.is_empty() \
+		else (tex.get_instance_id() if tex != null else 0), is_lit, is_billboard]
+	var cached: StandardMaterial3D = _billboard_materials.get(key)
+	if cached != null and cached.albedo_texture == tex:
+		return cached
 	var mat := StandardMaterial3D.new()
+	_billboard_materials[key] = mat
 	mat.albedo_texture = tex
 	# CUTOUT, not soft alpha: sprite art is a hard silhouette, and Godot's
 	# shadow pass only renders alpha-scissor geometry — a soft-alpha billboard

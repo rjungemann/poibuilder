@@ -46,7 +46,15 @@ func test_weld_groups_positions_move_together_after_drag():
 	for sv in data.shared_vertices:
 		if data.positions[sv.indices[0]].distance_to(Vector3(0, 0.5, -0.5)) < 0.001:
 			merged = sv.indices
-	assert_eq(merged.size(), 6, "Merged group holds both corners' face-private positions")
+	# sketchy.12: the front and top quads each lose the triangle the weld
+	# flattened (zero area, it shaded black), and its corner position with it:
+	# one position per face still at the merged corner (front, top, left, right).
+	assert_eq(merged.size(), 4, "Merged group holds a position per face at the merged corner")
+	for f in data.faces:
+		var ix: PackedInt32Array = f.get_indexes()
+		for t in range(0, ix.size(), 3):
+			assert_gt((data.positions[ix[t + 1]] - data.positions[ix[t]]).cross(
+				data.positions[ix[t + 2]] - data.positions[ix[t]]).length(), 1e-6, "no zero-area triangles")
 
 func test_weld_requires_two_or_more():
 	var data := _cube()

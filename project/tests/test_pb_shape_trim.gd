@@ -56,3 +56,24 @@ func test_sweep_uvs_tile_by_world_length() -> void:
 			max_u = maxf(max_u, uv.x)
 		assert_almost_eq(max_u, run_len, 0.001,
 			"%.0f m run should span %.0f m of U (tiles by length)" % [run_len, run_len])
+
+## sketchy.12: no profile repeats a point. Ogee's upper arc ended on (0, h)
+## and the closing point added it again, so every Ogee trim carried a strip of
+## zero-area triangles (4 at the default settings).
+func test_profiles_have_no_repeated_points_or_zero_area_triangles():
+	for profile in [PBShapeTrim.ProfileType.FLAT, PBShapeTrim.ProfileType.CHAMFER,
+			PBShapeTrim.ProfileType.ROUND, PBShapeTrim.ProfileType.COVE,
+			PBShapeTrim.ProfileType.OGEE, PBShapeTrim.ProfileType.STEPPED]:
+		var pts := PBShapeTrim.get_profile_points(profile, 0.05, 0.15, 4)
+		for i in range(1, pts.size()):
+			assert_gt(pts[i].distance_to(pts[i - 1]), 0.0001, "profile %d point %d differs from the one before" % [profile, i])
+		var values := PBShapeParams.get_default_values(&"trim")
+		values["profile"] = float(profile)
+		var md := PBShapeParams.build(&"trim", values)
+		var degenerate := 0
+		for f in md.faces:
+			var ix: PackedInt32Array = f.get_indexes()
+			for t in range(0, ix.size(), 3):
+				if (md.positions[ix[t + 1]] - md.positions[ix[t]]).cross(md.positions[ix[t + 2]] - md.positions[ix[t]]).length() < 1e-9:
+					degenerate += 1
+		assert_eq(degenerate, 0, "profile %d trim has no zero-area triangles" % profile)

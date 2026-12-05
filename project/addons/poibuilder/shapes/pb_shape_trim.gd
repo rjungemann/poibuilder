@@ -86,7 +86,10 @@ static func get_profile_points(profile: ProfileType, width: float, height: float
 				var y_pos: float = mid_h * t
 				var x_pos: float = w - (w - mid_w) * (1.0 - cos(t * PI * 0.5))
 				pts.append(Vector2(x_pos, y_pos))
-			for i in range(1, segs + 1):
+			# The upper arc ends ON (0, h); the closing point below adds it, so
+			# the arc stops a step short (both made a zero-width strip of
+			# degenerate triangles along the moulding).
+			for i in range(1, segs):
 				var t: float = float(i) / float(segs)
 				var y_pos: float = mid_h + mid_h * t
 				var x_pos: float = mid_w - mid_w * sin(t * PI * 0.5)

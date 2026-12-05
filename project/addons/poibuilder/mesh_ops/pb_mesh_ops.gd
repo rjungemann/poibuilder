@@ -425,6 +425,17 @@ static func merge_faces(mesh_data: PBMeshData, face_ids: PackedInt32Array) -> Di
 		return _fail("Merge faces: invalid selection")
 
 	var regions := _face_regions(mesh_data, face_ids)
+	# The merged face is triangulated in the plane of the region's average
+	# normal: a face turned 90° or more from it folds over in that projection,
+	# and a region wrapping round a solid (all of a stair) came out as garbage.
+	# Refuse before anything changes; bends under 90° merge as before.
+	for region in regions:
+		if region.size() < 2:
+			continue
+		var avg := _region_normal(mesh_data, region)
+		for fi in region:
+			if _face_area_normal(mesh_data, mesh_data.faces[fi]).dot(avg) <= 0.0:
+				return _fail("Merge faces: the faces turn 90° or more from each other — merge them in smaller parts")
 	var merged_faces: Array[PBFace] = []
 	var removed := {}
 	var any_merged := false
@@ -569,6 +580,8 @@ static func weld_vertices(mesh_data: PBMeshData, vertex_ids: PackedInt32Array) -
 	for idx in seen:
 		mesh_data.positions[idx] = centroid
 	_rebuild_welds(mesh_data)
+	if not _drop_degenerate_triangles(mesh_data).is_empty():
+		_rebuild_topology(mesh_data)
 
 	# Group count after the rebuild tells the user how many corners remain.
 	var result := {"ok": true, "new_face_ids": PackedInt32Array(),
@@ -1109,7 +1122,8 @@ static func connect_edges(mesh_data: PBMeshData, edge_ids: PackedInt32Array) -> 
 	var replace_res := _replace_faces(mesh_data, removed, added, [])
 	_rebuild_topology(mesh_data)
 
-	return {"ok": true, "new_face_ids": replace_res.get("new_face_ids", PackedInt32Array())}
+	return {"ok": true, "new_face_ids": _drop_degenerate_and_remap(mesh_data,
+		replace_res.get("new_face_ids", PackedInt32Array()))}
 
 ## Inserts an edge between two non-adjacent vertices on a face, splitting the face.
 ## If 3+ vertices on a face are selected, subdivides the face connecting them to their centroid.
@@ -1226,7 +1240,8 @@ static func connect_vertices(mesh_data: PBMeshData, vertex_ids: PackedInt32Array
 	var replace_res := _replace_faces(mesh_data, removed, added, [])
 	_rebuild_topology(mesh_data)
 
-	return {"ok": true, "new_face_ids": replace_res.get("new_face_ids", PackedInt32Array())}
+	return {"ok": true, "new_face_ids": _drop_degenerate_and_remap(mesh_data,
+		replace_res.get("new_face_ids", PackedInt32Array()))}
 
 ## Collapses selected vertices, edges, or faces into a single point.
 ## Mode: PBEditor.SelectMode (1: VERTEX, 2: EDGE, 3: FACE).
@@ -1316,6 +1331,8 @@ static func collapse_elements(mesh_data: PBMeshData, mode: int, element_ids: Pac
 
 	mesh_data.faces = surviving_faces
 	_rebuild_topology(mesh_data)
+	if not _drop_degenerate_triangles(mesh_data).is_empty():
+		_rebuild_topology(mesh_data)
 
 	return {"ok": true, "target_position": target_pos}
 
@@ -1426,7 +1443,7 @@ static func fill_hole(mesh_data: PBMeshData, edge_ids: PackedInt32Array = Packed
 	for i in range(added_faces.size()):
 		new_ids.append(base_idx + i)
 
-	return {"ok": true, "new_face_ids": new_ids}
+	return {"ok": true, "new_face_ids": _drop_degenerate_and_remap(mesh_data, new_ids)}
 
 static func _build_polygon_face_with_normal(mesh_data: PBMeshData, pts_3d: PackedVector3Array,
 		corner_indices: PackedInt32Array, ref_normal: Vector3, submesh: int) -> PBFace:
@@ -2319,6 +2336,57 @@ static func _replace_faces(mesh_data: PBMeshData, removed: Dictionary,
 
 ## Post-op topology repair: compact orphaned positions, rebuild weld groups
 ## from coincident positions, invalidate caches.
+## Drops zero-area triangles (coincident or collinear corners) that welding,
+## collapsing, connecting or filling leaves behind: their corners' normals
+## come out zero and shade black. A face left with none goes too (unless that
+## would empty the mesh). Returns each old face index's new one (-1: dropped),
+## or an empty array when nothing changed.
+static func _drop_degenerate_triangles(mesh_data: PBMeshData) -> PackedInt32Array:
+	var p := mesh_data.positions
+	var kept: Array[PBFace] = []
+	var remap := PackedInt32Array()
+	var changed := false
+	for face in mesh_data.faces:
+		var idxs := face.get_indexes()
+		var good := PackedInt32Array()
+		for t in range(0, idxs.size() - 2, 3):
+			var a := p[idxs[t]]
+			var b := p[idxs[t + 1]]
+			var c := p[idxs[t + 2]]
+			var longest := maxf((b - a).length_squared(), maxf((c - b).length_squared(), (a - c).length_squared()))
+			# Area against the triangle's own size: a sliver of any scale.
+			if (b - a).cross(c - a).length_squared() > longest * longest * 1e-10:
+				good.append_array(PackedInt32Array([idxs[t], idxs[t + 1], idxs[t + 2]]))
+		if good.size() == idxs.size():
+			remap.append(kept.size())
+			kept.append(face)
+			continue
+		changed = true
+		if good.is_empty():
+			remap.append(-1)
+			continue
+		face.set_indexes(good)
+		face.invalidate_cache()
+		remap.append(kept.size())
+		kept.append(face)
+	if not changed or kept.is_empty():
+		return PackedInt32Array()
+	mesh_data.faces = kept
+	return remap
+
+## _drop_degenerate_triangles for an op that reports `new_ids`: rebuilds the
+## topology when it dropped anything, and returns the ids that survived.
+static func _drop_degenerate_and_remap(mesh_data: PBMeshData, new_ids: PackedInt32Array) -> PackedInt32Array:
+	var remap := _drop_degenerate_triangles(mesh_data)
+	if remap.is_empty():
+		return new_ids
+	_rebuild_topology(mesh_data)
+	var out := PackedInt32Array()
+	for fi in new_ids:
+		if fi >= 0 and fi < remap.size() and remap[fi] >= 0:
+			out.append(remap[fi])
+	return out
+
 static func _rebuild_topology(mesh_data: PBMeshData) -> Dictionary:
 	var remap := _compact(mesh_data)
 	_rebuild_welds(mesh_data)

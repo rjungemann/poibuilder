@@ -439,3 +439,12 @@ func test_placed_sprites_get_unique_names() -> void:
 	for n in placed:
 		assert_false(String(n.name).begins_with("@"), "Placed sprites never carry auto-generated names")
 		assert_eq(n.get_parent(), _root)
+
+## sketchy.12: sprites with the same texture and settings share a material,
+## so they batch (each got its own).
+func test_identical_sprites_share_a_material() -> void:
+	var tex := ImageTexture.create_from_image(Image.create(8, 8, false, Image.FORMAT_RGBA8))
+	var a := PBSpritePlacer.create_billboard_material(tex, false, true)
+	assert_eq(PBSpritePlacer.create_billboard_material(tex, false, true), a, "same texture and settings: one material")
+	assert_ne(PBSpritePlacer.create_billboard_material(tex, true, true), a, "lit is another")
+	assert_ne(PBSpritePlacer.create_billboard_material(tex, false, false), a, "so is upright")

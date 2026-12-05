@@ -3,6 +3,30 @@
 Historical record of development phases, sign-off rounds, and version notes (v0.7.0 through v0.9.105).
 Active project instructions and conventions live in [CLAUDE.md](CLAUDE.md).
 
+## v0.9.192+sketchy.12 — audit smaller items: zero-area triangles, Merge Faces folds, shared sprite materials, leaner saves
+- **No zero-area triangles after Weld, Collapse, Connect and Fill Hole.**
+  `_drop_degenerate_triangles` drops triangles with coincident or collinear
+  corners (relative to their size) and faces left with none, remapping the
+  op's new face ids; their corners' normals came out zero and shaded black.
+  Collapse only dropped coincident corners. A weld that flattens the whole
+  mesh (opposite corners of a one-face plane) is left as it is.
+- **The Ogee trim profile** no longer repeats its last point: every Ogee trim
+  carried a strip of zero-area triangles (4 at default settings).
+- **Merge Faces refuses a region that turns 90° or more** (it's triangulated
+  in its average plane, where it folds over; all of a stair came out as
+  garbage), untouched. Bends under 90° merge as before.
+- **Sprites share their material** per texture, lit and billboard setting, so
+  identical sprites batch and the scene stores one copy.
+- **Scenes don't save a PBMesh's compiled mesh** when it has its data:
+  `_ready` rebuilds it (editor and game) and threw the saved copy away.
+
+Tests: test_pb_shape_trim.gd (no repeated profile points, no zero-area
+triangles in any profile); test_pb_mesh_ops.gd (folding merge refused
+untouched); test_pb_sprite_placer.gd (shared material);
+test_pb_weld_vertices.gd's adjacent-corner weld now expects the flattened
+triangles gone (4 positions in the merged group, was 6). Checked headlessly: a
+saved scene has no ArrayMesh and reloads with its mesh and collider.
+
 ## v0.9.192+sketchy.11 — audit smaller items: undo, UV editor, editor scale, stale UI
 Smaller items of the game project's docs/plans/poibuilder-audit.md.
 - **No empty undo steps.** `CmdMeshOp.is_noop()` compares the snapshots

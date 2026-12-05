@@ -566,6 +566,17 @@ func test_merge_non_coplanar_faces_succeeds():
 			ys.append(data.positions[idx].y)
 	assert_eq(ys.size(), 2, "The merged face spans two heights (bent, non-planar)")
 
+## sketchy.12: a region wrapping 90° or more (all of a stair) is refused
+## untouched; it was triangulated flat across the fold into garbage.
+func test_merge_refuses_a_region_that_folds_over():
+	var data := PBShapeFactory.create_shape(&"stair")
+	var all := PackedInt32Array()
+	for i in data.faces.size():
+		all.append(i)
+	var before := PBCommand.copy_mesh_data(data)
+	assert_false(PBMeshOps.merge_faces(data, all)["ok"], "refused")
+	assert_true(PBCommand.mesh_data_matches(before, data), "nothing changed")
+
 func test_merge_unrelated_faces_fails():
 	var data := _cube()
 	var result := PBMeshOps.merge_faces(data, PackedInt32Array([0, 1]))  # front + back
