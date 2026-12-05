@@ -319,6 +319,61 @@ func test_items_drag_their_material():
 	assert_true(data is Dictionary and data["type"] == "poibuilder_material")
 	assert_eq(data["material"], dock._palette_materials[0])
 
+## The source menu (sketchy.17): PoiBuilder's palette or its favorites, or
+## every material or the Materials dock's favorites. Material tab only.
+func test_source_menu_offers_four_sources_in_the_material_tab():
+	var menu := dock._source_button.get_popup()
+	var labels := []
+	for i in menu.item_count:
+		if not menu.is_item_separator(i):
+			labels.append(menu.get_item_text(i))
+			assert_true(menu.is_item_radio_checkable(i), "%s is a radio item" % menu.get_item_text(i))
+	assert_eq(labels, ["PoiBuilder Materials", "PoiBuilder Favorites", "All Materials", "All Favorites"])
+	assert_true(menu.is_item_checked(menu.get_item_index(PBMaterialDock.PaletteSource.POIBUILDER)), "PoiBuilder's first")
+	assert_true(dock._source_button.visible, "shown in the Material tab")
+	dock.set_dock_mode(PBMaterialDock.DockMode.PAINT)
+	assert_false(dock._source_button.visible, "not in Paint (textures, not materials)")
+	dock.set_dock_mode(PBMaterialDock.DockMode.MATERIAL)
+	assert_true(dock._source_button.visible)
+
+## Favorites: the right-click menu adds one; PoiBuilder Favorites shows only them.
+func test_poibuilder_favorites():
+	dock.refresh_materials()
+	await wait_process_frames(1)
+	var all := dock._material_list.item_count
+	assert_gt(all, 1, "fixture: the palette has items")
+	var mat: Material = dock._palette_entry_material(1)
+	var path := dock._get_material_or_texture_path(mat)
+	dock._show_context_menu(mat, Vector2.ZERO)
+	var item := dock._context_menu.get_item_index(8)
+	assert_gte(item, 0, "the right-click menu offers favorites")
+	assert_eq(dock._context_menu.get_item_text(item), "Add to Favorites")
+	dock._context_menu.hide()
+	dock._on_context_menu_id_pressed(8)
+	assert_eq(dock.favorites(), [path], "added")
+	dock.set_palette_source(PBMaterialDock.PaletteSource.POIBUILDER_FAVORITES)
+	assert_eq(dock._material_list.item_count, 1, "only the favorite shows")
+	assert_eq(dock._palette_entry_material(0), mat)
+	assert_true(dock._material_list.get_item_tooltip(0).contains("Favorite"))
+	dock.set_favorite(path, false)
+	assert_eq(dock._material_list.item_count, 0, "taken off")
+	dock.set_palette_source(PBMaterialDock.PaletteSource.POIBUILDER)
+	assert_eq(dock._material_list.item_count, all, "back to the whole palette")
+
+## The All sources list files, loaded when used.
+func test_all_sources_load_their_files_when_used():
+	dock._palette_materials = [PBMaterialDock.DEFAULT_MATERIAL_PATH]
+	var mat := dock._palette_entry_material(0)
+	assert_true(mat is Material, "a path entry loads its material")
+	var data: Variant = dock._material_drag_data(0)
+	assert_eq(data["material"], mat, "and drags it")
+	assert_eq(data["files"], PackedStringArray([PBMaterialDock.DEFAULT_MATERIAL_PATH]))
+	dock.set_palette_source(PBMaterialDock.PaletteSource.ALL)
+	dock._show_context_menu(mat, Vector2.ZERO)
+	assert_eq(dock._context_menu.get_item_index(8), -1, "the All sources leave favorites to the Materials dock")
+	dock._context_menu.hide()
+	dock.set_palette_source(PBMaterialDock.PaletteSource.POIBUILDER)
+
 ## Every ScrollContainer under `node`, skipping internal children (an
 ## OptionButton's popup list scrolls inside its own window).
 static func _collect_scrolls(node: Node, out: Array) -> void:

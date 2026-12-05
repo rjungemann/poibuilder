@@ -3,6 +3,32 @@
 Historical record of development phases, sign-off rounds, and version notes (v0.7.0 through v0.9.105).
 Active project instructions and conventions live in [CLAUDE.md](CLAUDE.md).
 
+## v0.9.192+sketchy.17 — the Material palette's source menu
+Request: in place of a favorites button, a menu to choose between PoiBuilder
+materials, PoiBuilder favorites, all materials and all favorites, the last
+two listing what the Materials dock (Lost Histories) lists.
+- **The source menu** in the palette bar (Material tab; Paint, Stamp, Sprite
+  and Particles show textures): PoiBuilder Materials (the palette as it was),
+  PoiBuilder Favorites, All Materials, All Favorites. Kept per project.
+- **PoiBuilder's favorites**: right-click an item → Add to / Remove from
+  Favorites, kept per project (`favorites()`, `set_favorite()`).
+- **All Materials / All Favorites** list as the Materials dock does: every
+  file the editor's index types as a BaseMaterial3D or ShaderMaterial,
+  favorites (the dock's, read from its project metadata) first in the accent
+  colour, then by file name; the editor's previewer draws their icons. The
+  files load when an item is used (click, drag, right-click), not to list
+  them. They follow the project's files, and re-read the dock's favorites
+  whenever the PoiBuilder dock is shown. The right-click menu leaves those
+  favorites to the Materials dock.
+
+Tests: test_pb_material_dock_layout.gd (the four radio sources, Material tab
+only; a favorite added from the right-click menu is all PoiBuilder Favorites
+shows; path entries load and drag their material; no favorites item in the
+All sources). Checked in a windowed editor on Lost Histories: All Materials
+lists the Materials dock's 55 in its order, All Favorites its 3, previews
+arrive, and an item loads when used.
+Docs: Materials.
+
 ## v0.9.192+sketchy.16 — floating panels, Merge by Distance, Auto Smooth's angle, list palettes
 Requests: Grid Settings used to float as a PoiBuilder panel; a Merge by
 Distance next to Weld with a small floating panel for the distance, like

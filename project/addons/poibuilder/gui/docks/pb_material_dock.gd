@@ -98,9 +98,27 @@ var _btn_rescan: Button
 var _horizontal_layout: bool = false
 # UI Nodes - Materials Section
 ## The material palette (every mode but Shapes, each seeing its own set), and
-## the material each of its items stands for.
+## what each of its items stands for: a Material, or (All Materials, All
+## Favorites) a material file's path, loaded when it is used.
 var _material_list: PBPaletteList
-var _palette_materials: Array[Material] = []
+var _palette_materials: Array = []
+
+## Which materials the Material tab's palette shows (the source menu in the
+## palette bar): PoiBuilder's own palette (its project scan) or the items
+## favorited in it, or every 3D material file in the project or the Materials
+## dock's favorites, listed as that dock lists them (Lost Histories'
+## material_palette addon; with no such dock, All Favorites is empty).
+enum PaletteSource { POIBUILDER, POIBUILDER_FAVORITES, ALL, ALL_FAVORITES }
+const PALETTE_SOURCE_LABELS := ["PoiBuilder Materials", "PoiBuilder Favorites", "All Materials", "All Favorites"]
+## Where the Materials dock keeps its favorites (EditorSettings project metadata).
+const MATERIALS_DOCK_SECTION := "material_palette"
+const MATERIALS_DOCK_FAVORITES := "favorites"
+var _palette_source: PaletteSource = PaletteSource.POIBUILDER
+var _source_button: MenuButton
+## PoiBuilder's favorites: material and texture paths, kept per project.
+var _favorites: Array = []
+## Material file previews for the All sources, by path (null while coming).
+var _previews: Dictionary = {}
 ## Flat-colour materials' swatches (they have no texture to show).
 var _swatches: Dictionary = {}
 ## The bottom line: what the active mode uses (the brush, the stamp, the armed
@@ -200,6 +218,11 @@ func _init() -> void:
 	_load_default_material_setting()
 
 func _ready() -> void:
+	_favorites = Array(_load_meta("favorites", []))
+	_palette_source = clampi(int(_load_meta("palette_source", PaletteSource.POIBUILDER)), 0, 3) as PaletteSource
+	if Engine.is_editor_hint() and EditorInterface.get_resource_filesystem() != null:
+		EditorInterface.get_resource_filesystem().filesystem_changed.connect(_on_filesystem_changed)
+	visibility_changed.connect(_on_filesystem_changed)
 	_build_ui()
 	_view_toggle.set_pressed_no_signal(_active_palette().as_list)
 	refresh_materials()
@@ -437,6 +460,19 @@ func _build_ui() -> void:
 	_filter_edit.text_changed.connect(func(_t: String): _apply_palette_filter())
 	mat_header.add_child(_filter_edit)
 
+	_source_button = MenuButton.new()
+	_source_button.name = "PaletteSource"
+	_source_button.flat = true
+	_source_button.focus_mode = Control.FOCUS_NONE
+	var source_menu := _source_button.get_popup()
+	for i in PALETTE_SOURCE_LABELS.size():
+		source_menu.add_radio_check_item(PALETTE_SOURCE_LABELS[i], i)
+		if i == PaletteSource.ALL - 1:
+			source_menu.add_separator()
+	source_menu.id_pressed.connect(func(id: int): set_palette_source(id as PaletteSource))
+	mat_header.add_child(_source_button)
+	_sync_source_button()
+
 	_view_toggle = _icon_toggle("ListView", ["FileList"], "List", "Show the palette as a list")
 	_view_toggle.theme_type_variation = &"FlatButton"
 	_view_toggle.focus_mode = Control.FOCUS_NONE
@@ -492,8 +528,9 @@ func _build_ui() -> void:
 	_material_list.set_key("materials")
 	_material_list.item_chosen.connect(_on_material_item_chosen)
 	_material_list.item_context_requested.connect(func(i: int, at: Vector2):
-		if i >= 0 and i < _palette_materials.size():
-			_show_context_menu(_palette_materials[i], at))
+		var mat := _palette_entry_material(i)
+		if mat != null:
+			_show_context_menu(mat, at))
 	_material_list.drag_provider = _material_drag_data
 	_material_list.view_changed.connect(_on_palette_view_changed)
 	palette_box.add_child(_material_list)
@@ -973,6 +1010,7 @@ func _set_dock_mode(new_mode: DockMode) -> void:
 	_shape_tool_section.visible = (dock_mode == DockMode.SHAPE)
 	_palette_box.visible = dock_mode != DockMode.SHAPE
 	_btn_add_material.visible = dock_mode != DockMode.SHAPE
+	_source_button.visible = dock_mode == DockMode.MATERIAL
 	_btn_rescan.visible = dock_mode != DockMode.SHAPE
 	_view_toggle.set_pressed_no_signal(_active_palette().as_list)
 	_particle_tool_section.visible = (dock_mode == DockMode.PARTICLE)
@@ -1656,6 +1694,9 @@ func _rebuild_material_grid() -> void:
 	_palette_materials.clear()
 	if dock_mode == DockMode.SHAPE:
 		return  # the material palette is hidden there
+	if dock_mode == DockMode.MATERIAL and _palette_source >= PaletteSource.ALL:
+		_fill_all_materials(_palette_source == PaletteSource.ALL_FAVORITES)
+		return
 
 	for mat in _project_materials:
 		if mat == null:
@@ -1688,9 +1729,133 @@ func _rebuild_material_grid() -> void:
 				continue
 		var mat_name := _material_name(mat)
 		var path := _get_material_or_texture_path(mat)
+		if dock_mode == DockMode.MATERIAL and _palette_source == PaletteSource.POIBUILDER_FAVORITES \
+				and not _favorites.has(path):
+			continue
 		if not _palette_filter_matches(mat_name + " " + path):
 			continue
 		_add_material_item(mat, mat_name, path)
+
+## Shows the source and its menu: which one is checked, its icon, its name in
+## the tooltip.
+func _sync_source_button() -> void:
+	if _source_button == null:
+		return
+	var menu := _source_button.get_popup()
+	for i in PALETTE_SOURCE_LABELS.size():
+		menu.set_item_checked(menu.get_item_index(i), i == _palette_source)
+	var favorites := _palette_source == PaletteSource.POIBUILDER_FAVORITES or _palette_source == PaletteSource.ALL_FAVORITES
+	var icon: Texture2D = _editor_icon(["Favorites"]) if favorites \
+		else (PBIcons.load_icon("pb_logo.svg") if _palette_source == PaletteSource.POIBUILDER \
+		else _editor_icon(["Filesystem", "Folder"]))
+	_source_button.icon = icon
+	_source_button.text = "" if icon != null else "Source"
+	_source_button.tooltip_text = "Showing: %s\nPoiBuilder's palette or its favorites, or every material in the project or the Materials dock's favorites" \
+		% PALETTE_SOURCE_LABELS[_palette_source]
+
+## Switches what the Material tab's palette shows (kept per project).
+func set_palette_source(source: PaletteSource) -> void:
+	_palette_source = source
+	_save_meta("palette_source", int(source))
+	_sync_source_button()
+	_rebuild_material_grid()
+
+## Every 3D material file in the project, or only the Materials dock's
+## favorites, as that dock lists them: favorites first in the accent colour,
+## then by file name; their previews come from the editor's previewer.
+func _fill_all_materials(only_favorites: bool) -> void:
+	var efs := EditorInterface.get_resource_filesystem() if Engine.is_editor_hint() else null
+	if efs == null or efs.get_filesystem() == null:
+		return
+	var paths := _material_file_paths(efs.get_filesystem())
+	paths.sort_custom(func(a: String, b: String): return [a.get_file().to_lower(), a] < [b.get_file().to_lower(), b])
+	var dock_favorites := _materials_dock_favorites()
+	var ordered := paths.filter(func(path): return dock_favorites.has(path))
+	if not only_favorites:
+		ordered += paths.filter(func(path): return not dock_favorites.has(path))
+	var accent := _accent_color()
+	for path: String in ordered:
+		if not _palette_filter_matches(path):
+			continue
+		var text := path.trim_prefix("res://") if _material_list.as_list else path.get_file().get_basename()
+		var index := _material_list.add_item(text, _preview_icon(path, efs))
+		_palette_materials.append(path)
+		_material_list.set_item_metadata(index, path.to_lower())
+		var tooltip := path
+		if dock_favorites.has(path):
+			_material_list.set_item_custom_fg_color(index, accent)
+			tooltip += "\nFavorite (the Materials dock's)"
+		if path == _default_material_path:
+			tooltip += "\nThe default material for new shapes"
+		_material_list.set_item_tooltip(index, tooltip + "\nLeft-click: Apply to selected face(s)\nRight-click: Set as default")
+
+## The 3D material files under `dir` (an EditorFileSystemDirectory): the
+## Materials dock's rule.
+static func _material_file_paths(dir: EditorFileSystemDirectory) -> Array:
+	var paths := []
+	for i in dir.get_file_count():
+		var type := dir.get_file_type(i)
+		if ClassDB.is_parent_class(type, "BaseMaterial3D") or ClassDB.is_parent_class(type, "ShaderMaterial"):
+			paths.append(dir.get_file_path(i))
+	for i in dir.get_subdir_count():
+		paths.append_array(_material_file_paths(dir.get_subdir(i)))
+	return paths
+
+func _materials_dock_favorites() -> Array:
+	var settings := EditorInterface.get_editor_settings() if Engine.is_editor_hint() else null
+	if settings == null:
+		return []
+	return Array(settings.get_project_metadata(MATERIALS_DOCK_SECTION, MATERIALS_DOCK_FAVORITES, []))
+
+## A material file's preview, or while it comes, its type's icon.
+func _preview_icon(path: String, efs: EditorFileSystem) -> Texture2D:
+	if not _previews.has(path):
+		_previews[path] = null
+		EditorInterface.get_resource_previewer().queue_resource_preview(path, self, &"_on_preview", null)
+	if _previews[path] != null:
+		return _previews[path]
+	return _editor_icon([efs.get_file_type(path)])
+
+func _on_preview(path: String, preview: Texture2D, _thumbnail: Texture2D, _userdata: Variant) -> void:
+	if preview == null:
+		return
+	_previews[path] = preview
+	if _material_list == null:
+		return
+	for i in _palette_materials.size():
+		if _palette_materials[i] is String and _palette_materials[i] == path:
+			_material_list.set_item_icon(i, preview)
+
+## The All sources follow the project's files (and the Materials dock's
+## favorites, read again whenever the dock is shown).
+func _on_filesystem_changed() -> void:
+	if dock_mode == DockMode.MATERIAL and _palette_source >= PaletteSource.ALL and is_visible_in_tree():
+		_rebuild_material_grid()
+
+## The material item `index` stands for (an All source's file is loaded now).
+func _palette_entry_material(index: int) -> Material:
+	if index < 0 or index >= _palette_materials.size():
+		return null
+	var entry: Variant = _palette_materials[index]
+	if entry is String:
+		var res: Resource = load(entry) if ResourceLoader.exists(entry) else null
+		return res as Material
+	return entry as Material
+
+## Adds the material or texture at `path` to PoiBuilder's favorites, or with
+## `on` false takes it off (kept per project).
+func set_favorite(path: String, on: bool = true) -> void:
+	if path.is_empty() or on == _favorites.has(path):
+		return
+	if on:
+		_favorites.append(path)
+	else:
+		_favorites.erase(path)
+	_save_meta("favorites", _favorites)
+	_rebuild_material_grid()
+
+func favorites() -> Array:
+	return _favorites.duplicate()
 
 func _material_name(mat: Material) -> String:
 	var mat_name := mat.resource_name
@@ -1717,6 +1882,8 @@ func _add_material_item(mat: Material, mat_name: String, path: String) -> void:
 	var tooltip := mat_name
 	if not path.is_empty():
 		tooltip += "\n" + path
+	if dock_mode == DockMode.MATERIAL and _favorites.has(path):
+		tooltip += "\nFavorite"
 	match dock_mode:
 		DockMode.MATERIAL:
 			tooltip += "\nLeft-click: Apply to selected face(s)\nRight-click: Set as default"
@@ -1766,9 +1933,9 @@ func _accent_color() -> Color:
 
 ## A left click on a material item does what the active mode does with it.
 func _on_material_item_chosen(index: int) -> void:
-	if index < 0 or index >= _palette_materials.size():
+	var mat := _palette_entry_material(index)
+	if mat == null:
 		return
-	var mat := _palette_materials[index]
 	match dock_mode:
 		DockMode.MATERIAL:
 			_apply_material_to_selection(mat)
@@ -1784,9 +1951,9 @@ func _on_material_item_chosen(index: int) -> void:
 ## What dragging a material item carries (the 3D viewport's material drop
 ## takes it; its file path lets the Inspector take it too).
 func _material_drag_data(index: int) -> Variant:
-	if index < 0 or index >= _palette_materials.size():
+	var mat := _palette_entry_material(index)
+	if mat == null:
 		return null
-	var mat := _palette_materials[index]
 	var path := mat.resource_path
 	return {
 		"type": "poibuilder_material",
@@ -1806,6 +1973,13 @@ func _show_context_menu(mat: Material, pos: Vector2) -> void:
 	_context_menu.add_item("Set as Stamp Texture", 5)
 	_context_menu.add_item("Set as Sprite Texture", 6)
 	_context_menu.add_item("Set as Particle Texture", 7)
+	# PoiBuilder's favorites; the All sources show the Materials dock's, which
+	# that dock owns.
+	if dock_mode == DockMode.MATERIAL and _palette_source < PaletteSource.ALL:
+		var fav_path := _get_material_or_texture_path(mat)
+		_context_menu.add_separator()
+		_context_menu.add_item("Remove from Favorites" if _favorites.has(fav_path) else "Add to Favorites", 8)
+		_context_menu.set_item_disabled(_context_menu.get_item_index(8), fav_path.is_empty())
 	_context_menu.add_separator()
 	_context_menu.add_item("Copy Path", 3)
 	_context_menu.popup(Rect2i(Vector2i(pos), Vector2i(190, 130)))
@@ -1837,6 +2011,9 @@ func _on_context_menu_id_pressed(id: int) -> void:
 		7: # Particle
 			_select_particle_material(_context_material)
 			_set_dock_mode(DockMode.PARTICLE)
+		8: # Favorite
+			var fav_path := _get_material_or_texture_path(_context_material)
+			set_favorite(fav_path, not _favorites.has(fav_path))
 
 func _on_add_material_pressed() -> void:
 	if _file_dialog == null:
