@@ -34,7 +34,11 @@ The palette itself:
   right-click empty space for Zoom In / Out / Actual Size. Each palette
   (materials, paint textures, stamps, sprites, emitters, shapes) keeps its own
   view and zoom, per project.
-- The palette and the tools below it scroll together, in one scroll.
+- Each tab is a list of foldable sections: the palette first (Materials,
+  Textures, Stamps, Sprites, Shapes or Emitters, with its filter bar), then the
+  tab's tools (UV, Tint and Scrolling; Brush; Stamp; Active Sprite;
+  Placement). Each section remembers whether it is folded, per tab and per
+  project. They all scroll together, in one scroll.
 - Click a face (face or texture mode), click a swatch — that face takes the material.
 - Drag a texture from the FileSystem dock onto a face.
 - **+ Add** pulls a material or texture from anywhere in the project; the

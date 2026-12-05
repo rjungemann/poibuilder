@@ -233,7 +233,7 @@ func test_material_sections_fold_and_remember():
 	for f in dock._uv_and_tint_section.get_children():
 		if f is FoldableContainer:
 			titles.append((f as FoldableContainer).title)
-	assert_eq(titles, ["UV", "Tint", "Scrolling"], "three foldable sections")
+	assert_eq(titles, ["Materials", "UV", "Tint", "Scrolling"], "the palette, then three foldable sections")
 	var scrolling: FoldableContainer = dock._uv_and_tint_section.get_node("ScrollingSection")
 	assert_true(scrolling.folded, "Scrolling starts folded")
 	assert_false((dock._uv_and_tint_section.get_node("UVSection") as FoldableContainer).folded, "UV starts open")
@@ -249,14 +249,14 @@ func test_shapes_mode_hides_the_material_palette():
 	dock.refresh_materials()
 	dock.set_dock_mode(PBMaterialDock.DockMode.SHAPE)
 	await wait_process_frames(1)
-	assert_false(dock._palette_box.visible, "no material palette in Shapes mode")
+	assert_false(dock._material_list.is_visible_in_tree(), "no material palette in Shapes mode")
 	assert_eq(dock._material_list.item_count, 0, "and no material items built for it")
 	assert_true(dock._shape_list.is_visible_in_tree(), "the shapes show")
 	assert_true(dock._filter_edit.is_visible_in_tree(), "the filter works on them")
 	assert_false(dock._btn_add_material.visible, "no add material")
 	dock.set_dock_mode(PBMaterialDock.DockMode.MATERIAL)
 	await wait_process_frames(1)
-	assert_true(dock._palette_box.visible, "the Material tab has its palette")
+	assert_true(dock._material_list.is_visible_in_tree(), "the Material tab has its palette")
 	assert_gt(dock._material_list.item_count, 0, "with its items")
 
 ## v0.9.192+sketchy.10: the status line names the shape a click arms; it
@@ -373,6 +373,43 @@ func test_all_sources_load_their_files_when_used():
 	assert_eq(dock._context_menu.get_item_index(8), -1, "the All sources leave favorites to the Materials dock")
 	dock._context_menu.hide()
 	dock.set_palette_source(PBMaterialDock.PaletteSource.POIBUILDER)
+
+## sketchy.18: each tab is an accordion of standard FoldableContainers, its
+## palette (bar and list) the first section, titled for the tab.
+func test_each_tab_is_an_accordion_led_by_its_palette():
+	var expect := {
+		PBMaterialDock.DockMode.MATERIAL: ["Materials", "UV", "Tint", "Scrolling"],
+		PBMaterialDock.DockMode.PAINT: ["Textures", "Brush"],
+		PBMaterialDock.DockMode.STAMP: ["Stamps", "Stamp"],
+		PBMaterialDock.DockMode.SPRITE: ["Sprites", "Active Sprite"],
+		PBMaterialDock.DockMode.SHAPE: ["Shapes", "Placement"],
+		PBMaterialDock.DockMode.PARTICLE: ["Emitters"],
+	}
+	for mode in expect:
+		dock.set_dock_mode(mode)
+		var section := dock._mode_section(mode)
+		var titles: Array = []
+		for c in section.get_children():
+			assert_true(c is FoldableContainer, "mode %d: %s is a FoldableContainer" % [mode, c.name])
+			if c is FoldableContainer:
+				titles.append((c as FoldableContainer).title)
+		assert_eq(titles, expect[mode], "mode %d's accordion" % mode)
+		assert_true(dock._palette_fold.is_ancestor_of(dock._filter_edit), "the palette bar is in the palette's section")
+		assert_true(dock._active_palette().is_visible_in_tree(), "mode %d: its palette shows" % mode)
+	# Folding the palette hides the bar and the list.
+	dock.set_dock_mode(PBMaterialDock.DockMode.MATERIAL)
+	dock._palette_fold.folded = true
+	await wait_process_frames(1)
+	assert_false(dock._material_list.is_visible_in_tree(), "folded: the list hides")
+	assert_false(dock._filter_edit.is_visible_in_tree(), "and the bar")
+	dock._palette_fold.folded = false
+	# Side by side (bottom panel): the palette's section has the left column.
+	dock.set_horizontal_layout(true)
+	assert_eq(dock._palette_fold.get_parent(), dock._palette_box, "in the palette column")
+	assert_true(dock._palette_box.visible)
+	dock.set_horizontal_layout(false)
+	assert_eq(dock._palette_fold.get_parent(), dock._uv_and_tint_section, "back at the head of the tab")
+	assert_false(dock._palette_box.visible, "the empty column hides")
 
 ## Every ScrollContainer under `node`, skipping internal children (an
 ## OptionButton's popup list scrolls inside its own window).

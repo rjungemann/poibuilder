@@ -81,9 +81,9 @@ var _btn_mode_sprite: Button
 var _btn_mode_shape: Button
 var _btn_mode_particle: Button
 var _mode_row: HFlowContainer
-## The material palette. Hidden in Shapes mode, whose shape list is the
-## palette there (new shapes take the default material; the Material tab
-## assigns others).
+## The palette column beside the tools in the bottom panel (side by side);
+## empty and hidden in a side dock, where the palette's fold heads each tab's
+## accordion instead (_place_palette).
 var _palette_box: VBoxContainer
 # UI Nodes - Layout
 ## The one scroll below the mode row: the palette and the tools scroll together.
@@ -151,6 +151,15 @@ var _active_sprite_label: Label
 
 # Shape Tool Controls
 var _shape_list: PBPaletteList
+## The palette as the first section of the tab's accordion: its bar and its
+## list (the materials, or in Shapes the shapes). One fold, moved to the top
+## of the tab showing (or the palette column in the bottom panel), titled for
+## the tab, and folded or not per tab.
+var _palette_fold: FoldableContainer
+const PALETTE_FOLD_TITLES := {
+	DockMode.MATERIAL: "Materials", DockMode.PAINT: "Textures", DockMode.STAMP: "Stamps",
+	DockMode.SPRITE: "Sprites", DockMode.SHAPE: "Shapes", DockMode.PARTICLE: "Emitters",
+}
 var _opt_placement_style: OptionButton
 var _selected_shape_id: StringName = &"cube"
 static var _shape_preview_cache: Dictionary = {}  # StringName shape_id -> ImageTexture
@@ -445,8 +454,8 @@ func _build_ui() -> void:
 	root_vbox.add_child(mode_row)
 	root_vbox.add_child(HSeparator.new())
 
-	# 2. The palette bar: filter, list view, add, rescan. It stays above the
-	# scroll (as the Materials dock's does) and acts on the palette showing.
+	# 2. The palette bar: filter, source, list view, add, rescan. It heads the
+	# palette in the palette's fold (built below).
 	var mat_header := HBoxContainer.new()
 	mat_header.name = "PaletteHeader"
 	_filter_edit = LineEdit.new()
@@ -498,7 +507,6 @@ func _build_ui() -> void:
 	_btn_rescan.tooltip_text = "Scan project for materials and textures"
 	_btn_rescan.pressed.connect(refresh_materials)
 	mat_header.add_child(_btn_rescan)
-	root_vbox.add_child(mat_header)
 
 	# Everything below the mode row scrolls in ONE scroll (user feedback: the
 	# material grid and the tools, with the shape palette, each scrolling on
@@ -522,6 +530,16 @@ func _build_ui() -> void:
 	_body.add_child(palette_box)
 	_palette_box = palette_box
 
+	# The palette's fold: the first section of each tab's accordion.
+	_palette_fold = FoldableContainer.new()
+	_palette_fold.name = "PaletteSection"
+	_palette_fold.title = PALETTE_FOLD_TITLES[dock_mode]
+	_palette_fold.folding_changed.connect(func(is_folded: bool):
+		_save_meta("fold_palette_%d" % dock_mode, is_folded))
+	var palette_content := VBoxContainer.new()
+	_palette_fold.add_child(palette_content)
+	palette_content.add_child(mat_header)
+
 	# The material palette — as tall as its items; the body scroll scrolls it.
 	_material_list = PBPaletteList.new()
 	_material_list.name = "PaletteList"
@@ -533,7 +551,7 @@ func _build_ui() -> void:
 			_show_context_menu(mat, at))
 	_material_list.drag_provider = _material_drag_data
 	_material_list.view_changed.connect(_on_palette_view_changed)
-	palette_box.add_child(_material_list)
+	palette_content.add_child(_material_list)
 
 	var tools_vbox := VBoxContainer.new()
 	tools_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -691,6 +709,7 @@ func _build_ui() -> void:
 	_paint_tool_section.visible = false
 	tools_vbox.add_child(_paint_tool_section)
 
+	var brush_box := _fold(_paint_tool_section, "Brush", "fold_brush", false)
 	var into_row := HBoxContainer.new()
 	into_row.add_child(_make_label("Into"))
 	_opt_paint_target = OptionButton.new()
@@ -714,7 +733,7 @@ func _build_ui() -> void:
 			paint_controller.active_layer_idx = int(v)
 	)
 	into_row.add_child(_spin_paint_layer)
-	_paint_tool_section.add_child(into_row)
+	brush_box.add_child(into_row)
 
 	var brush_row := HBoxContainer.new()
 	brush_row.add_child(_make_label("Brush"))
@@ -738,7 +757,7 @@ func _build_ui() -> void:
 			paint_controller.brush_color = c
 	)
 	brush_row.add_child(_btn_brush_color)
-	_paint_tool_section.add_child(brush_row)
+	brush_box.add_child(brush_row)
 
 	var radius_row := HBoxContainer.new()
 	_spin_brush_radius = _spin(0.02, 10.0, 0.01, 0.5, "m", "Radius")
@@ -753,7 +772,7 @@ func _build_ui() -> void:
 			paint_controller.brush_softness = v
 	)
 	radius_row.add_child(_spin_brush_softness)
-	_paint_tool_section.add_child(radius_row)
+	brush_box.add_child(radius_row)
 
 	var opacity_row := HBoxContainer.new()
 	_spin_brush_opacity = _spin(0.01, 1.0, 0.005, 1.0, "", "Opacity")
@@ -774,13 +793,13 @@ func _build_ui() -> void:
 	_btn_optimize_paint = _icon_button("OptimizePaint", ["Tools"], "Optimize", "Optimize Paint: shrinks the selected meshes' oversized splat masks (older versions painted them at up to 2048x2048) to the current live size: faster painting, smaller scenes. Fine detail below the new texel size is lost — undo brings it back.")
 	_btn_optimize_paint.pressed.connect(_on_optimize_paint_pressed)
 	opacity_row.add_child(_btn_optimize_paint)
-	_paint_tool_section.add_child(opacity_row)
+	brush_box.add_child(opacity_row)
 	# The result readout ("3 mask(s): 4.0 MB -> 0.1 MB") wraps on its own
 	# line: in the button's row it set the whole dock's minimum width.
 	_lbl_optimize_result = Label.new()
 	_lbl_optimize_result.add_theme_color_override("font_color", Color(0.65, 0.75, 0.85))
 	_lbl_optimize_result.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_paint_tool_section.add_child(_lbl_optimize_result)
+	brush_box.add_child(_lbl_optimize_result)
 
 	# =========================================================================
 	# Section C: Stamp mode
@@ -790,6 +809,7 @@ func _build_ui() -> void:
 	_stamp_tool_section.visible = false
 	tools_vbox.add_child(_stamp_tool_section)
 
+	var stamp_box := _fold(_stamp_tool_section, "Stamp", "fold_stamp", false)
 	var stamp_scale_row := HBoxContainer.new()
 	var btn_scale_dn := Button.new()
 	btn_scale_dn.text = "-"
@@ -813,7 +833,7 @@ func _build_ui() -> void:
 			paint_controller.stamp_scale = clampf(paint_controller.stamp_scale * 1.1, 0.05, 50.0)
 	)
 	stamp_scale_row.add_child(btn_scale_up)
-	_stamp_tool_section.add_child(stamp_scale_row)
+	stamp_box.add_child(stamp_scale_row)
 
 	var stamp_rot_row := HBoxContainer.new()
 	var btn_rot_ccw := Button.new()
@@ -838,14 +858,14 @@ func _build_ui() -> void:
 			paint_controller.stamp_rotation = wrapf(paint_controller.stamp_rotation + 15.0, 0.0, 360.0)
 	)
 	stamp_rot_row.add_child(btn_rot_cw)
-	_stamp_tool_section.add_child(stamp_rot_row)
+	stamp_box.add_child(stamp_rot_row)
 
 	_spin_stamp_opacity = _spin(0.01, 1.0, 0.005, 1.0, "", "Opacity")
 	_spin_stamp_opacity.value_changed.connect(func(v):
 		if paint_controller != null and not _syncing:
 			paint_controller.stamp_opacity = v
 	)
-	_stamp_tool_section.add_child(_spin_stamp_opacity)
+	stamp_box.add_child(_spin_stamp_opacity)
 
 	var stamp_actions := HBoxContainer.new()
 	var btn_clear_stamps := Button.new()
@@ -863,7 +883,7 @@ func _build_ui() -> void:
 	btn_erase_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	btn_erase_hint.pressed.connect(_on_open_decal_brush_pressed)
 	stamp_actions.add_child(btn_erase_hint)
-	_stamp_tool_section.add_child(stamp_actions)
+	stamp_box.add_child(stamp_actions)
 
 	# =========================================================================
 	# Section D: Sprite mode — the drop box shows the active sprite
@@ -912,7 +932,7 @@ func _build_ui() -> void:
 	_active_sprite_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	db_hbox.add_child(_active_sprite_label)
 
-	_sprite_tool_section.add_child(_active_sprite_drop_box)
+	_fold(_sprite_tool_section, "Active Sprite", "fold_active_sprite", false).add_child(_active_sprite_drop_box)
 
 	# =========================================================================
 	# Section E: Shapes mode
@@ -931,13 +951,14 @@ func _build_ui() -> void:
 		if i >= 0 and i < ids.size():
 			_select_shape(ids[i]))
 	_shape_list.view_changed.connect(_on_palette_view_changed)
-	_shape_tool_section.add_child(_shape_list)
+	_shape_list.visible = false
+	palette_content.add_child(_shape_list)
 	_populate_shape_palette()
 
 	# How the base is drawn — the same value as Editor Settings >
 	# PoiBuilder > Creation > Placement Style (the plugin owns the setting).
+	# (No "Placement" label: the section's title says it.)
 	var placement_row := HBoxContainer.new()
-	placement_row.add_child(_make_label("Placement"))
 	_opt_placement_style = OptionButton.new()
 	_opt_placement_style.name = "PlacementStyleSelector"
 	_opt_placement_style.add_item("Drag Base", PBShapeCreator.PlacementStyle.DRAG)
@@ -950,7 +971,7 @@ func _build_ui() -> void:
 			plugin.set_placement_style(_opt_placement_style.get_item_id(idx))
 	)
 	placement_row.add_child(_opt_placement_style)
-	_shape_tool_section.add_child(placement_row)
+	_fold(_shape_tool_section, "Placement", "fold_placement", false).add_child(placement_row)
 	if plugin != null and plugin.get("shape_creator") != null:
 		_opt_placement_style.select(_opt_placement_style.get_item_index(int(plugin.shape_creator.placement_style)))
 
@@ -984,6 +1005,7 @@ func _build_ui() -> void:
 	_refresh_paint_widgets()
 	_make_shrinkable(tools_vbox)
 	_make_shrinkable(mat_header)
+	_place_palette()
 
 # ==============================================================================
 # Mode Management
@@ -1008,7 +1030,9 @@ func _set_dock_mode(new_mode: DockMode) -> void:
 	_stamp_tool_section.visible = (dock_mode == DockMode.STAMP)
 	_sprite_tool_section.visible = (dock_mode == DockMode.SPRITE)
 	_shape_tool_section.visible = (dock_mode == DockMode.SHAPE)
-	_palette_box.visible = dock_mode != DockMode.SHAPE
+	_material_list.visible = dock_mode != DockMode.SHAPE
+	_shape_list.visible = dock_mode == DockMode.SHAPE
+	_place_palette()
 	_btn_add_material.visible = dock_mode != DockMode.SHAPE
 	_source_button.visible = dock_mode == DockMode.MATERIAL
 	_btn_rescan.visible = dock_mode != DockMode.SHAPE
@@ -2499,6 +2523,38 @@ func set_horizontal_layout(horizontal: bool) -> void:
 	_horizontal_layout = horizontal
 	if _body != null:
 		_body.vertical = not horizontal
+	_place_palette()
+
+## Puts the palette's fold first in the tab's accordion (or in the palette
+## column, side by side in the bottom panel), titled for the tab, folded as
+## the user last left it there.
+func _place_palette() -> void:
+	if _palette_fold == null:
+		return
+	var host: Control = _palette_box if _horizontal_layout else _mode_section(dock_mode)
+	if _palette_fold.get_parent() != host:
+		if _palette_fold.get_parent() != null:
+			_palette_fold.get_parent().remove_child(_palette_fold)
+		host.add_child(_palette_fold)
+	host.move_child(_palette_fold, 0)
+	_palette_box.visible = _horizontal_layout
+	_palette_fold.title = PALETTE_FOLD_TITLES[dock_mode]
+	_palette_fold.folded = bool(_load_meta("fold_palette_%d" % dock_mode, false))
+
+## The tab's own section (its accordion).
+func _mode_section(mode: DockMode) -> VBoxContainer:
+	match mode:
+		DockMode.PAINT:
+			return _paint_tool_section
+		DockMode.STAMP:
+			return _stamp_tool_section
+		DockMode.SPRITE:
+			return _sprite_tool_section
+		DockMode.SHAPE:
+			return _shape_tool_section
+		DockMode.PARTICLE:
+			return _particle_tool_section
+	return _uv_and_tint_section
 
 ## The palette showing: the shapes in Shapes mode, else the materials.
 func _active_palette() -> PBPaletteList:

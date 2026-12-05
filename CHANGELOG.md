@@ -3,6 +3,27 @@
 Historical record of development phases, sign-off rounds, and version notes (v0.7.0 through v0.9.105).
 Active project instructions and conventions live in [CLAUDE.md](CLAUDE.md).
 
+## v0.9.192+sketchy.18 — each tab an accordion, its palette the first section
+Request: each tab has a palette followed by an accordion; make the palette
+an item in its tab's accordion, and use a standard accordion widget.
+- The accordion was already the engine's FoldableContainer (Godot 4.5+), but
+  only the Material tab had one. Now every tab is a list of them: the palette
+  (its filter bar and its list) first, titled for the tab (Materials,
+  Textures, Stamps, Sprites, Shapes, Emitters), then the tab's tools: UV, Tint
+  and Scrolling; Brush; Stamp; Active Sprite; Placement (Particles has only
+  its palette). Each section's folded state is kept per project, the
+  palette's per tab.
+- One palette section moves to the head of the tab showing; in the bottom
+  panel's side-by-side layout it has the left column, still foldable.
+- The palette bar is inside the palette's section now (it was above the
+  scroll since sketchy.16), so folding the palette folds its bar too.
+
+Tests: test_pb_material_dock_layout.gd (every tab's sections are
+FoldableContainers led by its palette, titled per tab; folding hides the bar
+and list; the side-by-side layout gives the palette the left column).
+Checked in a windowed editor at 175 % (Material, Material folded, Paint,
+Shapes). Docs: Materials.
+
 ## v0.9.192+sketchy.17 — the Material palette's source menu
 Request: in place of a favorites button, a menu to choose between PoiBuilder
 materials, PoiBuilder favorites, all materials and all favorites, the last
