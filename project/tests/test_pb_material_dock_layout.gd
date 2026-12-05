@@ -179,6 +179,42 @@ func test_paint_grid_rows_pair_up_and_dropdowns_fill_their_cell():
 		assert_eq(ob.size_flags_horizontal & Control.SIZE_EXPAND, Control.SIZE_EXPAND,
 			"%s expands to fill its cell" % ob.name)
 
+## Palette cards lost their tooltips when the Sprite tab landed: the text was
+## built and never assigned.
+func test_every_palette_card_has_a_tooltip_naming_it():
+	dock.refresh_materials()
+	await wait_process_frames(1)
+	var cards := _live_cards()
+	assert_gt(cards.size(), 0, "fixture: the palette has cards")
+	for b: Button in cards:
+		assert_false(b.tooltip_text.is_empty(), "%s has a tooltip" % b.get_meta("pb_card_name"))
+		assert_true(b.tooltip_text.contains("Left-click"), "%s: it says what a click does" % b.get_meta("pb_card_name"))
+
+## The active paint texture's card is outlined (like the Shapes palette's
+## selected card), not badged with an emoji that hung past its corner.
+func test_active_paint_card_is_outlined_without_a_badge():
+	dock.paint_controller = PBPaintController.new()
+	dock.set_dock_mode(PBMaterialDock.DockMode.PAINT)
+	await wait_process_frames(1)
+	assert_not_null(dock.paint_controller.paint_texture, "fixture: Paint mode picks the first texture")
+	var outlined: Array = []
+	for b: Button in _live_cards():
+		for child in b.get_children():
+			assert_false(child is Label and (child as Label).text in ["🖌", "⎘", "🌲", "✨"], "no emoji badge on a card")
+		if b.has_theme_stylebox_override("normal"):
+			outlined.append(b)
+	assert_eq(outlined.size(), 1, "exactly one card is outlined")
+	if outlined.size() == 1:
+		assert_eq((outlined[0] as Button).icon, dock.paint_controller.paint_texture, "the active brush texture's card")
+		assert_true((outlined[0] as Button).tooltip_text.contains("active paint brush"), "and its tooltip says so")
+
+func _live_cards() -> Array:
+	var out: Array = []
+	for c in dock._material_grid.get_children():
+		if c is Button and not c.is_queued_for_deletion():
+			out.append(c)
+	return out
+
 ## Every ScrollContainer under `node`, skipping internal children (an
 ## OptionButton's popup list scrolls inside its own window).
 static func _collect_scrolls(node: Node, out: Array) -> void:

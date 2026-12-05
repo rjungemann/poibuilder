@@ -1825,7 +1825,7 @@ func _create_material_card(mat: Material) -> Control:
 		var badge := Label.new()
 		badge.text = "★"
 		badge.add_theme_color_override("font_color", Color(1.0, 0.85, 0.2))
-		badge.add_theme_font_size_override("font_size", 14)
+		badge.add_theme_font_size_override("font_size", roundi(14 * PBIcons.editor_scale()))
 		badge.position = Vector2(4, 2)
 		btn.add_child(badge)
 	# Active selection badge for Paint / Stamp / Sprite
@@ -1833,27 +1833,44 @@ func _create_material_card(mat: Material) -> Control:
 	var is_active_stamp := (dock_mode == DockMode.STAMP and paint_controller != null and tex != null and paint_controller.stamp_texture == tex)
 	var is_active_sprite := (dock_mode == DockMode.SPRITE and sprite_placer != null and tex != null and sprite_placer.last_texture == tex)
 	var is_active_particle := (dock_mode == DockMode.PARTICLE and particle_placer != null and tex != null and particle_placer.last_texture == tex)
+	# The card the active tool uses is outlined like the Shapes palette's
+	# selected card. It used to carry an emoji badge pinned by fixed offsets,
+	# which at 175 % hung past the card's edge and read as a stray icon.
+	var active_role := ""
 	if is_active_paint:
-		var pbadge := Label.new()
-		pbadge.text = "🖌"
-		_pin_badge_top_right(pbadge)
-		btn.add_child(pbadge)
+		active_role = "The active paint brush texture"
 	elif is_active_stamp:
-		var sbadge := Label.new()
-		sbadge.text = "⎘"
-		_pin_badge_top_right(sbadge)
-		btn.add_child(sbadge)
+		active_role = "The active stamp texture"
 	elif is_active_sprite:
-		var spbadge := Label.new()
-		spbadge.text = "🌲"
-		_pin_badge_top_right(spbadge)
-		btn.add_child(spbadge)
+		active_role = "The active sprite"
 	elif is_active_particle:
-		var pebadge := Label.new()
-		pebadge.text = "✨"
-		_pin_badge_top_right(pebadge)
-		btn.add_child(pebadge)
+		active_role = "The active emitter texture"
+	if not active_role.is_empty():
+		tooltip += "\n" + active_role
+		_outline_active_card(btn)
+	# (The tooltip was built but never assigned since the Sprite tab landed.)
+	btn.tooltip_text = tooltip
 	return btn
+
+## Outlines a palette card in the editor's accent colour, the way the Shapes
+## palette marks its selected card, keeping the theme's padding so the
+## thumbnail stays the size of its neighbours'.
+func _outline_active_card(card: Button) -> void:
+	var theme := EditorInterface.get_editor_theme() if Engine.is_editor_hint() else null
+	var accent := theme.get_color("accent_color", "Editor") if theme != null else Color(0.44, 0.73, 0.98)
+	var style := StyleBoxFlat.new()
+	style.set_corner_radius_all(roundi(4 * PBIcons.editor_scale()))
+	style.set_border_width_all(roundi(2 * PBIcons.editor_scale()))
+	style.border_color = accent
+	style.bg_color = Color(accent.r, accent.g, accent.b, 0.25)
+	if theme != null:
+		var base := theme.get_stylebox("normal", "Button")
+		for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+			style.set_content_margin(side, base.get_content_margin(side))
+	card.add_theme_stylebox_override("normal", style)
+	var hover := style.duplicate() as StyleBoxFlat
+	hover.bg_color.a = 0.4
+	card.add_theme_stylebox_override("hover", hover)
 
 func _show_context_menu(mat: Material, pos: Vector2) -> void:
 	_context_material = mat
@@ -2426,13 +2443,6 @@ func _apply_palette_filter() -> void:
 		if card is Control:
 			var key := str(card.get_meta("pb_card_name", ""))
 			(card as Control).visible = needle.is_empty() or key.contains(needle)
-
-## A status badge glued to a card's top-right corner (follows the card size).
-static func _pin_badge_top_right(badge: Control) -> void:
-	badge.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	badge.offset_left = -18
-	badge.offset_right = -2
-	badge.offset_top = 2
 
 func _make_label(text: String) -> Label:
 	var l := Label.new()

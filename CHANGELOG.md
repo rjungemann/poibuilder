@@ -3,6 +3,82 @@
 Historical record of development phases, sign-off rounds, and version notes (v0.7.0 through v0.9.105).
 Active project instructions and conventions live in [CLAUDE.md](CLAUDE.md).
 
+## v0.9.192+sketchy.2 — toolbar rows and tooltips, the Grid Settings panel, palette cards
+### Toolbar
+Report: "there's a separator at the beginning of a line, and there is one row
+that's too far left", and icons missing tooltips.
+- **Row 3 led with a separator.** The grid group's separator came before the
+  grid button; it now follows the grid readout, between it and the selection
+  tools (which had no separator of their own).
+- **Row 1 sat further left.** Its first item, the logo, was a bare
+  TextureRect flush against the edge (3 px at 175 %) while the other rows lead
+  with buttons and their padding (~15 px). The logo is now a flat Button that
+  takes no clicks (`button_mask = 0`); its tooltip names the version.
+- **Time of Day** gets the separator its group always had in the layout
+  comment ("Header | Tools | Mesh Operations | Env").
+- **Tooltips.** A real-hover check in a windowed editor (a synthetic mouse
+  motion after `NOTIFICATION_VP_MOUSE_ENTER`; without it the viewport ignores
+  pushed motion while the OS pointer is outside the window) showed every icon's
+  tooltip. The one that never showed was the grid readout's ("0.2m"): a Label
+  ignores the mouse by default. It passes it now. Tooltips that repeated the
+  button's name (`Bridge: Bridge: …`, `CSG Union: CSG: …`, Connect, Fill Hole,
+  Knife, the CSG three) and "Object select mode ()" read cleanly.
+
+### Grid Settings panel (the overlay, opened by the toolbar's grid button)
+- **Labels beside the wrong fields.** The three toggles shared the 2-column
+  label/value grid, so their odd count pushed every pair after them one cell
+  over ("Unit" beside Show Grid, its spin box under it). They have a row of
+  their own (`GridToggles`); `GridRows` holds label/value pairs only.
+- **Two pairs of arrows on Elevation.** Its ▼/▲ buttons sat beside the spin
+  box's own arrows, which already step by one snap step (`sync_grid` sets the
+  spin's step). The buttons are gone; `[` / `]` still step it.
+- **Title.** The header reads "Grid Settings" while the panel is open
+  ("Display Settings", or both, for the display panel) and the version
+  otherwise.
+- **Collapse arrow.** Hiding the body never shrank the panel: it kept its full
+  height with an empty body under the header. `_shrink_to_content` resizes it
+  (now and deferred) and keeps the bottom edge in place. With nothing to show
+  the arrow is greyed out instead of toggling nothing.
+- **Header text at the editor scale.** The overlay's font size overrides
+  (title 13 px, section titles 10, hint 9) were absolute, half the editor's
+  text at 175 %; they multiply by the editor scale.
+- **Rotate step showed 16° for 15°.** A Range snaps to min + k * step, and the
+  spin had min 1, step 5 (so 1, 6, 11, 16…). It takes whole degrees now
+  (step 1) and its arrows still move by 5 (`custom_arrow_step`).
+
+### Material & UV palette cards
+Report: "there seems to be a stray paintbrush icon", and the palette's items
+have no tooltips.
+- **Tooltips.** Each card's tooltip (name + what a click does) was built and
+  never assigned: 1fc726d dropped `btn.tooltip_text = tooltip` while adding
+  the Sprite case. Restored.
+- **The stray brush** was the active-texture badge: an emoji Label (🖌, ⎘, 🌲,
+  ✨) pinned by fixed -18/-2 px offsets, wider than its box at 175 %, so it hung
+  past the card's right edge. The card the active tool uses is now outlined in
+  the editor's accent colour, as the Shapes palette marks its selected shape
+  (the theme's content margins kept, so the thumbnail does not grow), and its
+  tooltip says which tool uses it. The default material's ★ stays, its font at
+  the editor scale.
+
+Known, not changed: in an ORTHOGONAL 3D view the PoiBuilder grid does not
+show. The editor pulls an orthogonal camera back by about half its far
+distance, and the shader fades lines by distance from the camera position
+(gone by `fade_distance`, at most 1500 m), so every fragment is discarded;
+Show Grid then only hides the engine grid and its axes. Perspective views draw
+it.
+
+Tests: test_pb_tool_overlay.gd gains five (label/value pairs in `GridRows`
+with the toggles outside, no second pair of elevation arrows, the title per
+open panel, collapse shrinks to under half and restores with the bottom edge
+fixed, Rotate step shows 15); the first four fail on the previous overlay.
+test_pb_material_dock_layout.gd gains two (every card has a tooltip; in Paint
+mode exactly the active brush's card is outlined, no emoji badge), both
+failing on the previous dock. test_pb_editor.gd: the logo is a click-less
+Button whose tooltip names the version. Checked in a windowed editor at 175 %:
+the four toolbar rows start 14-17 px in (were 3, 16, 33, 14); real hovers show
+the grid readout's tooltip and the cards' (active and plain); the panel reads
+"Grid Settings", collapses from 586 to 83 px and back.
+
 ## v0.9.192+sketchy.1 — icons at the editor scale (Team Sketchy fork)
 First round on the fork (rjungemann/poibuilder). The `+sketchy.N` build tag
 keeps the fork's versions apart from upstream's next release.
