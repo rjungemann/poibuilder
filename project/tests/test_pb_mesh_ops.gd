@@ -183,6 +183,42 @@ func test_extrude_invalid_input_fails():
 	assert_false(PBMeshOps.extrude_faces(data, PackedInt32Array([4]), 0.0)["ok"], "Zero distance → fail")
 	assert_eq(data.faces.size(), 6, "Failed ops never mutate")
 
+## v0.9.192+sketchy.7: the degenerate-normal check is relative to the region's
+## own area. It compared the summed area-weighted normal with a fixed size, so
+## every face under about 0.35 m² refused: a 0.5 m cube's faces, and most of a
+## stair's, curved stair's and arch's at their default size.
+func test_extrude_small_faces():
+	for size in [0.5, 0.05, 0.002]:
+		var data := PBMeshData.create_cube(size)
+		var result := PBMeshOps.extrude_faces(data, PackedInt32Array([4]), size * 0.25)
+		assert_true(result["ok"], "%s m cube face extrudes: %s" % [size, result.get("error", "")])
+		_assert_watertight(data, "extruded %s m cube" % size)
+
+func test_extrude_every_face_of_the_stepped_shapes():
+	for shape in [&"stair", &"curved_stair", &"arch", &"door"]:
+		var base := PBShapeFactory.create_shape(shape)
+		var refused: Array[int] = []
+		for fi in base.faces.size():
+			var data := PBCommand.copy_mesh_data(base)
+			if not PBMeshOps.extrude_faces(data, PackedInt32Array([fi]), 0.1)["ok"]:
+				refused.append(fi)
+		assert_eq(refused, [] as Array[int], "every %s face extrudes" % shape)
+
+func test_extrude_refuses_a_region_whose_normals_cancel():
+	# Both sides of a zero-thickness wall: one region (they share every edge)
+	# with no direction to extrude along.
+	var data := PBMeshData.new()
+	data.positions = PackedVector3Array([Vector3(0, 0, 0), Vector3(1, 0, 0),
+		Vector3(1, 1, 0), Vector3(0, 1, 0)])
+	data.textures0 = PackedVector2Array([Vector2.ZERO, Vector2.RIGHT, Vector2.ONE, Vector2.DOWN])
+	var front: Array[PBFace] = [PBFace.new(PackedInt32Array([0, 1, 2, 0, 2, 3])),
+		PBFace.new(PackedInt32Array([0, 2, 1, 0, 3, 2]))]
+	data.faces = front
+	data.rebuild_welds()
+	var result := PBMeshOps.extrude_faces(data, PackedInt32Array([0, 1]), 0.1)
+	assert_false(result["ok"], "opposed faces have no extrude direction")
+	assert_eq(data.faces.size(), 2, "Failed ops never mutate")
+
 # ==============================================================================
 # Extrude edges
 # ==============================================================================

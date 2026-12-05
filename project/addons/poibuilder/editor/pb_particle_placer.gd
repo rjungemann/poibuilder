@@ -348,8 +348,9 @@ func _update_preview_transform() -> void:
 	_update_overlay_readout()
 
 func _update_overlay_readout() -> void:
-	if plugin != null and "tool_overlay" in plugin and plugin.tool_overlay != null:
-		plugin.tool_overlay.set_creation_extents(get_extents_readout())
+	# The readout lives in the plugin's mode banner since the overlay split.
+	if plugin != null and plugin.has_method("_set_creation_extents"):
+		plugin._set_creation_extents(get_extents_readout())
 
 func finalize_placement() -> void:
 	if preview_node == null or not is_instance_valid(preview_node):

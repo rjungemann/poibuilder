@@ -107,7 +107,7 @@ var _last_scroll_scan_msec: int = -10000
 func _get_plugin_name() -> String:
 	return "PoiBuilder"
 
-const VERSION := "0.9.192+sketchy.6"
+const VERSION := "0.9.192+sketchy.7"
 
 ## How shapes are drawn: 0 = drag a base (ProBuilder, default), 1 = edge
 ## first (GoBuild: click an edge at any angle, pull the depth, then height).
@@ -2741,7 +2741,7 @@ func set_placement_style(style: int) -> void:
 ## invisible (a sticky armed state used to swallow clicks "silently").
 ## What the creation session expects next, and the live extents / paint
 ## readout under it: both show in the viewport's top banner (they were rows of
-## the overlay panel until v0.9.192+sketchy.6).
+## the overlay panel until v0.9.192+sketchy.3).
 var _creation_hint_text := ""
 var _creation_extents_text := ""
 

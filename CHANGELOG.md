@@ -3,6 +3,38 @@
 Historical record of development phases, sign-off rounds, and version notes (v0.7.0 through v0.9.105).
 Active project instructions and conventions live in [CLAUDE.md](CLAUDE.md).
 
+## v0.9.192+sketchy.7 — audit fixes: export file safety, small-face extrude, placer readout
+Four fixes from an audit of the addon (the game project's
+docs/plans/poibuilder-audit.md, items 1, 2, 3 and 5).
+- **Export cleanup only touches PoiBuilder's exports folder.** It matched by
+  name (`<name>_*.png`, `<name>_*.import`, `*BakedTile_*.png`) in the export's
+  folder AND in `res://`, so exporting `castle.glb` deleted the project's own
+  `castle_wall.png`, `res://castle_banner.png` and `castle_theme.ogg.import`.
+  It now runs only in the export's own folder, and only when that folder has a
+  `.gdignore` (one `ensure_export_dir` made), where nothing is a live asset.
+- **`.gdignore` only in a folder PoiBuilder creates.** `ensure_export_dir`
+  wrote one into any export folder, and a `.gdignore` hides the whole folder
+  from the editor and from exported games: exporting into `res://levels/` hid
+  all of `levels/`. An existing folder is now left alone, and the export
+  dialog no longer creates its default `res://exports/` just by opening.
+- **Extrude works on small faces.** The degenerate-region check compared the
+  summed area-weighted normal with a fixed size, so every face under about
+  0.35 m² refused ("degenerate region normal"): a 0.5 m cube's faces, 12 of
+  the stair's 15, 22 of the curved stair's 23, all 34 of the arch's, and
+  shift-drag extrude quietly fell back to a move. It now compares with the
+  region's own area (`_region_normal_cancels`): only zero-area regions and
+  faces whose normals cancel refuse.
+- **Sprite and particle placement readout.** Both placers still called
+  `tool_overlay.set_creation_extents()`, removed in sketchy.3, erroring on
+  every mouse move while placing; they now feed the plugin's mode banner.
+
+Tests: test_pb_mesh_ops.gd — small cube faces, every face of the stair,
+curved stair, arch and door, and a cancelling region still refused;
+test_pb_map_exporter.gd — an existing folder gets no `.gdignore`, and cleanup
+deletes nothing in a folder without one; new test_pb_plugin_calls.gd — every
+`plugin.<method>(` and `tool_overlay.<method>(` call in the addon resolves on
+the script it lands on. Each new test fails on sketchy.6.
+
 ## v0.9.192+sketchy.6 — Shapes beside Material, without the material palette
 Request: remove the materials from the Shapes pane ("there's already a
 materials pane") and put the Shapes tab to the right of the Material tab.

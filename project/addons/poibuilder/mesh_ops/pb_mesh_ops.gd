@@ -59,7 +59,7 @@ static func extrude_faces(mesh_data: PBMeshData, face_ids: PackedInt32Array,
 
 	for region: PackedInt32Array in _face_regions(mesh_data, face_ids):
 		var dir := _region_normal(mesh_data, region)
-		if dir.length_squared() < 0.5:
+		if _region_normal_cancels(mesh_data, region, dir):
 			return _fail("Extrude faces: degenerate region normal")
 		var offset := dir.normalized() * distance
 
@@ -2158,6 +2158,19 @@ static func _region_normal(mesh_data: PBMeshData, region: PackedInt32Array) -> V
 	for fi in region:
 		acc += _face_area_normal(mesh_data, mesh_data.faces[fi])
 	return acc
+
+## True when a region has no direction to extrude along: zero area, or faces
+## whose normals cancel out (both sides of a thin wall). `dir` is the region's
+## summed area-weighted normal (_region_normal), so it's compared with the sum
+## of its faces' own lengths, never a fixed size: a fixed 0.5 (squared) refused
+## every face under about 0.35 m², so a 0.5 m cube's faces and most of a
+## stair's or arch's wouldn't extrude, and shift-drag fell back to a move.
+static func _region_normal_cancels(mesh_data: PBMeshData, region: PackedInt32Array,
+		dir: Vector3) -> bool:
+	var total := 0.0
+	for fi in region:
+		total += _face_area_normal(mesh_data, mesh_data.faces[fi]).length()
+	return total <= 1e-12 or dir.length() <= total * 0.001
 
 static func _face_area_normal(mesh_data: PBMeshData, face: PBFace) -> Vector3:
 	var acc := Vector3.ZERO

@@ -145,6 +145,9 @@ func test_ensure_export_dir_creates_gdignore() -> void:
 func test_cleanup_intermediate_files() -> void:
 	var test_dir := "user://test_cleanup_dir"
 	DirAccess.make_dir_recursive_absolute(test_dir)
+	# An exports folder ensure_export_dir made: the only kind cleanup touches.
+	var ignore := FileAccess.open(test_dir.path_join(".gdignore"), FileAccess.WRITE)
+	ignore.close()
 	var glb_path := test_dir.path_join("test_map.glb")
 	var f := FileAccess.open(glb_path, FileAccess.WRITE)
 	f.store_string("glb data")
@@ -175,6 +178,37 @@ func test_cleanup_intermediate_files() -> void:
 	# Cleanup
 	DirAccess.remove_absolute(glb_path)
 	DirAccess.remove_absolute(unrelated)
+	DirAccess.remove_absolute(test_dir.path_join(".gdignore"))
+	DirAccess.remove_absolute(test_dir)
+
+## v0.9.192+sketchy.7: an existing folder gets no .gdignore. It hides the whole
+## folder from the editor and from exported games, so exporting into
+## res://levels/ hid all of levels/.
+func test_ensure_export_dir_leaves_an_existing_folder_alone() -> void:
+	var test_dir := "res://test_export_existing"
+	DirAccess.make_dir_recursive_absolute(test_dir)
+	PBMapExporter.ensure_export_dir(test_dir.path_join("map.glb"))
+	assert_false(FileAccess.file_exists(test_dir.path_join(".gdignore")),
+		"a folder that was already there stays visible to the editor")
+	DirAccess.remove_absolute(test_dir.path_join(".gdignore"))
+	DirAccess.remove_absolute(test_dir)
+
+## v0.9.192+sketchy.7: cleanup matches by name, so outside an exports folder
+## (no .gdignore) it deletes nothing: there it deleted the project's own
+## <name>_*.png and <name>_*.import, and it swept res:// too.
+func test_cleanup_leaves_folders_without_gdignore_alone() -> void:
+	var test_dir := "user://test_cleanup_no_ignore"
+	DirAccess.make_dir_recursive_absolute(test_dir)
+	var files: Array[String] = ["castle_wall.png", "castle_wall.png.import",
+		"castle_theme.ogg.import", "castle_BakedTile_0.png"]
+	for name in files:
+		var f := FileAccess.open(test_dir.path_join(name), FileAccess.WRITE)
+		f.store_string("keep me")
+		f.close()
+	assert_eq(PBMapExporter.cleanup_intermediate_files(test_dir.path_join("castle.glb")), 0)
+	for name in files:
+		assert_true(FileAccess.file_exists(test_dir.path_join(name)), "%s is kept" % name)
+		DirAccess.remove_absolute(test_dir.path_join(name))
 	DirAccess.remove_absolute(test_dir)
 
 func test_export_retro_pbm_format() -> void:

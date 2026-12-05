@@ -241,10 +241,9 @@ func _build_ui() -> void:
 	_chk_cleanup_intermediate = CheckBox.new()
 	_chk_cleanup_intermediate.text = "Clean intermediate files (extracted .png textures)"
 	_chk_cleanup_intermediate.button_pressed = true
-	_chk_cleanup_intermediate.tooltip_text = "Removes any loose extracted .png textures to prevent project clutter. Uncheck to keep for debugging."
+	_chk_cleanup_intermediate.tooltip_text = "In an exports folder PoiBuilder made (it has a .gdignore), removes loose .png textures the editor extracted from earlier exports. Never touches other folders. Uncheck to keep for debugging."
 	root_vb.add_child(_chk_cleanup_intermediate)
 
-	PBMapExporter.ensure_export_dir(_txt_path.text)
 	_lbl_status = Label.new()
 	_lbl_status.modulate = Color(0.2, 0.9, 1.0)
 	root_vb.add_child(_lbl_status)

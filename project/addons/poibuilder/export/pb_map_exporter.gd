@@ -116,33 +116,39 @@ class CancellationToken extends RefCounted:
 # Public API
 # ==============================================================================
 
-## Ensures the export directory exists on disk and creates a .gdignore file
-## if it is inside res:// to prevent Godot from auto-importing exported assets.
+## Ensures the export directory exists on disk. A directory it CREATES gets a
+## .gdignore, so the editor never auto-imports what PoiBuilder exports there
+## (an imported .glb extracts its textures as loose <name>_*.png files). A
+## directory that already exists is left alone: a .gdignore hides EVERYTHING in
+## its folder from the editor and from exported games, so exporting into
+## res://levels/ used to hide all of levels/.
 static func ensure_export_dir(file_path: String) -> void:
 	var base_dir := file_path.get_base_dir()
 	if base_dir.is_empty() or base_dir == "res://" or base_dir == "res:":
 		return
-	if not DirAccess.dir_exists_absolute(base_dir):
-		DirAccess.make_dir_recursive_absolute(base_dir)
-	var gdignore_path := base_dir.path_join(".gdignore")
-	if not FileAccess.file_exists(gdignore_path):
-		var f := FileAccess.open(gdignore_path, FileAccess.WRITE)
-		if f != null:
-			f.store_string("")
-			f.close()
+	if DirAccess.dir_exists_absolute(base_dir):
+		return
+	DirAccess.make_dir_recursive_absolute(base_dir)
+	var f := FileAccess.open(base_dir.path_join(".gdignore"), FileAccess.WRITE)
+	if f != null:
+		f.store_string("")
+		f.close()
 
-## Removes unnecessary loose intermediate texture files (e.g. extracted .png textures
-## and .import files) produced during or following map export.
+## Removes the loose textures (and stale .import files) the editor extracted
+## from earlier exports when it still auto-imported them: <name>_*.png and
+## <name>_*.import next to the export, and *BakedTile_*.png. Only in an export
+## folder with a .gdignore (ensure_export_dir's), where nothing is a live asset;
+## it matches by NAME, so anywhere else it deleted the project's own files (it
+## also used to sweep res:// itself: exporting castle.glb deleted
+## res://castle_banner.png). In a folder the editor imports, those extracted
+## textures are the imported scene's own materials and must stay.
 ## Can be disabled by setting settings.cleanup_intermediate_files = false
 ## or environment variable POIBUILDER_KEEP_INTERMEDIATE=1 for debugging.
 static func cleanup_intermediate_files(file_path: String) -> int:
 	var base_dir := file_path.get_base_dir()
-	var base_name := file_path.get_file().get_basename()
-	var cleaned := 0
-	cleaned += _cleanup_intermediate_in_dir(base_dir, base_name)
-	if base_dir != "res://" and base_dir != "res:":
-		cleaned += _cleanup_intermediate_in_dir("res://", base_name)
-	return cleaned
+	if not FileAccess.file_exists(base_dir.path_join(".gdignore")):
+		return 0
+	return _cleanup_intermediate_in_dir(base_dir, file_path.get_file().get_basename())
 
 static func _cleanup_intermediate_in_dir(dir_path: String, base_name: String) -> int:
 	var dir := DirAccess.open(dir_path)
