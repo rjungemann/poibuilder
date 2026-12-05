@@ -635,3 +635,18 @@ func test_round_shapes_at_their_limits():
 		var stair := PBShapeParams.build(&"curved_stair", {"steps": 1.0, "curvature": cv})
 		assert_eq(_zero_area_triangles(stair), 0, "one curved step over %s°" % cv)
 		assert_eq(stair.validate(), "")
+
+## sketchy.14: a door's frame leaves an opening, and its opening a lintel, of
+## at least DOOR_MIN_GAP (a large door with its legs filling the width built
+## slivers, some corners without normals); Edit Params shows the clamp.
+func test_door_at_its_limits():
+	var door := PBShapeParams.build(&"door", {"width": 100.0, "height": 100.0, "depth": 50.0,
+		"opening_height": 100.0, "leg_width": 50.0, "arched": 1.0, "arch_segments": 32.0})
+	assert_eq(_zero_area_triangles(door), 0)
+	for n in door.calculate_normals():
+		assert_gt(n.length(), 0.5, "door normals")
+	assert_almost_eq(float(door.shape_params["leg_width"]), 100.0 * (1.0 - PBShapeParams.DOOR_MIN_GAP) * 0.5, 0.0001)
+	assert_almost_eq(float(door.shape_params["opening_height"]), 100.0 * (1.0 - PBShapeParams.DOOR_MIN_GAP), 0.0001)
+	var std := PBShapeParams.build(&"door", {})
+	assert_eq(std.shape_params, PBShapeParams.build(&"door", PBShapeParams.get_default_values(&"door")).shape_params)
+	assert_eq(float(std.shape_params["leg_width"]), 0.5, "the default door is unchanged")

@@ -153,6 +153,9 @@ const TORUS_MAX_TUBE := 0.45
 ## arc shrank to a point (the generator kept 0.1 % of it), and its faces'
 ## normals came out zero.
 const ARCH_MAX_THICKNESS := 0.9
+## The smallest door opening (across) and lintel (above it), as a share of the
+## door's width and height.
+const DOOR_MIN_GAP := 0.1
 
 static func build(shape_id: StringName, values: Dictionary = {}) -> PBMeshData:
 	var v := get_default_values(shape_id)
@@ -180,6 +183,12 @@ static func build(shape_id: StringName, values: Dictionary = {}) -> PBMeshData:
 		&"plane":
 			data = PBShapeGenerators.create_plane(v["width"], v["depth"])
 		&"door":
+			# Clamped here so Edit Params shows the door that was built: the
+			# frame leaves an opening, and the opening a lintel, of at least
+			# DOOR_MIN_GAP of the door (the builder's own 1 cm / 5 cm margins
+			# made slivers on a large door).
+			v["leg_width"] = minf(v["leg_width"], v["width"] * (1.0 - DOOR_MIN_GAP) * 0.5)
+			v["opening_height"] = minf(v["opening_height"], v["height"] * (1.0 - DOOR_MIN_GAP))
 			data = PBShapeComplex.create_door(v["width"], v["height"], v["opening_height"],
 				v["leg_width"], v["depth"], v["arched"] > 0.5, int(v["arch_segments"]))
 		&"pipe":

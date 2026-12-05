@@ -3,6 +3,22 @@
 Historical record of development phases, sign-off rounds, and version notes (v0.7.0 through v0.9.105).
 Active project instructions and conventions live in [CLAUDE.md](CLAUDE.md).
 
+## v0.9.192+sketchy.14 — door limits; normals threshold at float precision
+- **sketchy.13's normals test was too strict.** Its size-relative zero-area
+  test (an angle under 1e-5) also skipped real but thin triangles, and a
+  rerun of the shape sweep found 16 large doors with zero normals: the sweep
+  sketchy.13's notes call clean ran before that change. The test now sits at
+  float precision (an angle under ~1e-7).
+- **Door proportions** (`DOOR_MIN_GAP`, 10 %): the frame leaves an opening of
+  at least a tenth of the width, and the opening a lintel of at least a tenth
+  of the height, written back to the shape's params. The builder's own 1 cm /
+  5 cm margins made slivers on a large door. Default doors are unchanged.
+
+Tests: test_pb_shapes_complex.gd (door at its limits; the default door
+unchanged). The shape sweep (every shape at its parameters' limits and 300
+random settings each, 4654 builds) now finds no zero-area triangles or zero
+normals; run after these changes.
+
 ## v0.9.192+sketchy.13 — audit edge cases: weld, shape limits, fine normals
 The open edge cases from the game project's docs/plans/poibuilder-audit.md.
 - **Weld refuses to flatten the whole mesh** (opposite corners of a one-face
