@@ -1143,6 +1143,7 @@ static func _shape_palette_color(idx: int, count: int) -> Color:
 func _select_shape(shape_id: StringName) -> void:
 	_selected_shape_id = shape_id
 	_sync_shape_palette_selection()
+	_update_tool_labels()   # the status line names the armed shape
 	if plugin != null and plugin.has_method("_on_shape_palette_selected"):
 		plugin._on_shape_palette_selected(shape_id)
 

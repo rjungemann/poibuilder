@@ -77,8 +77,10 @@ func _build() -> void:
 	rot_spin.custom_arrow_step = 5.0
 	rot_spin.value_changed.connect(func(v: float): grid_setting_changed.emit(&"rotate_step_deg", v))
 
-	# Elevation. Its arrows step by one snap step (sync_grid sets the step).
-	var elev_spin := _add_spin(rows, &"elevation", "GridElevation", "Elevation", -1000.0, 1000.0, 0.2, "m",
+	# Elevation. Its arrows step by one snap step (sync_grid sets them); the
+	# Range itself steps finely, since it snaps to min + k * step: with the
+	# step at the snap step (unit 3 -> 3) and min -1000, 0 showed as -1.
+	var elev_spin := _add_spin(rows, &"elevation", "GridElevation", "Elevation", -1000.0, 1000.0, 0.001, "m",
 		"Grid elevation (drawing plane height when elevating the grid — the arrows or [ / ] step it by one snap step, \\ resets)")
 	elev_spin.value_changed.connect(func(v: float): grid_setting_changed.emit(&"elevation", v))
 
@@ -177,7 +179,7 @@ func sync_grid(g: PBGrid) -> void:
 	controls[&"subdivisions"].set_value_no_signal(float(g.subdivisions))
 	controls[&"rotate_step_deg"].set_value_no_signal(g.rotate_step_deg)
 	var elev_spin: SpinBox = controls[&"elevation"]
-	elev_spin.step = g.step()
+	elev_spin.custom_arrow_step = g.step()
 	elev_spin.set_value_no_signal(g.origin.y)
 	_step_label.text = "step %sm" % str(snappedf(g.step(), 0.0001))
 

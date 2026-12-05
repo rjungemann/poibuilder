@@ -45,6 +45,20 @@ func test_rotate_step_shows_the_grid_value():
 	assert_eq(popup.controls[&"rotate_step_deg"].value, 15.0, "15 degrees shows as 15")
 	assert_eq(popup.controls[&"rotate_step_deg"].custom_arrow_step, 5.0, "the arrows still step by 5")
 
+## v0.9.192+sketchy.10: the same Range snapping put Elevation off the grid:
+## step 3 (unit 3, 1 subdivision) above a minimum of -1000 showed 0 as -1.
+func test_elevation_shows_the_grid_value():
+	var popup := _make_grid_popup()
+	var g := PBGrid.new()
+	g.unit = 3.0
+	g.subdivisions = 1
+	popup.sync_grid(g)
+	var spin: SpinBox = popup.controls[&"elevation"]
+	assert_eq(spin.value, 0.0, "elevation 0 shows as 0")
+	assert_eq(spin.custom_arrow_step, 3.0, "the arrows step by one snap step")
+	spin.value = 0.0
+	assert_eq(spin.value, 0.0, "typing 0 keeps 0")
+
 func test_sync_is_silent_and_edits_emit_their_key():
 	var popup := _make_grid_popup()
 	var got: Array = []

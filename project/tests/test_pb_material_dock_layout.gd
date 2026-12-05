@@ -241,6 +241,15 @@ func test_shapes_mode_hides_the_material_palette():
 	assert_true(dock._palette_box.visible, "the Material tab has its palette")
 	assert_gt(_live_cards().size(), 0, "with its cards")
 
+## v0.9.192+sketchy.10: the status line names the shape a card click arms;
+## it kept the previous shape until the mode or placement style changed.
+func test_shape_card_click_updates_the_status_line():
+	dock.set_dock_mode(PBMaterialDock.DockMode.SHAPE)
+	dock._select_shape(&"cube")
+	assert_true(dock._mode_status.begins_with("Cube"), dock._mode_status)
+	dock._select_shape(&"cylinder")
+	assert_true(dock._mode_status.begins_with("Cylinder"), "the status follows the click: " + dock._mode_status)
+
 static func _field_name(r: Range) -> String:
 	if r is SpinBox:
 		return (r as SpinBox).prefix

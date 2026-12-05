@@ -3,6 +3,22 @@
 Historical record of development phases, sign-off rounds, and version notes (v0.7.0 through v0.9.105).
 Active project instructions and conventions live in [CLAUDE.md](CLAUDE.md).
 
+## v0.9.192+sketchy.10 — audit fixes: banner wraps, Elevation on the grid, Shapes status
+Item 13 of the game project's docs/plans/poibuilder-audit.md (leftovers of
+the sketchy.3–.6 UI rework).
+- **The mode banner wraps** a hint wider than the viewport, at its width less
+  a margin each side; it ran off the right edge (the Trim Walls hint).
+- **Grid Settings' Elevation shows the grid's value.** Its Range stepped by
+  the snap step above a minimum of -1000, so with unit 3 (step 3) 0 showed and
+  emitted as -1. It now steps finely and its arrows step by the snap step, as
+  Rotate step does.
+- **The dock's Shapes status line names the clicked shape**; it kept the
+  previous one until the mode or placement style changed.
+
+Tests: new test_pb_mode_banner.gd; test_pb_overlay_split.gd (Elevation at
+unit 3); test_pb_material_dock_layout.gd (status after a card click). Each
+fails on sketchy.9.
+
 ## v0.9.192+sketchy.9 — audit fixes: creation vs save/scene switch, splat under Compatibility, texel density, UV window, mirrored .pbm
 Items 8–12 of the game project's docs/plans/poibuilder-audit.md.
 - **A save mid-creation leaves the preview out of the file**, and the

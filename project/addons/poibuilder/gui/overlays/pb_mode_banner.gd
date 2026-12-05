@@ -45,9 +45,21 @@ func set_hint(text: String, _accent: Color = Color.WHITE) -> void:
 	visible = text != ""
 	_reposition.call_deferred()
 
+## Centered on the host's top edge. A hint wider than the viewport wraps at its
+## width (less a margin each side) instead of running off the right edge: the
+## overlay row it came from wrapped (the Trim Walls hint is ~130 characters).
 func _reposition() -> void:
 	var host := _host_control()
 	if host == null:
 		return
+	var margin := 8.0 * PBIcons.editor_scale()
+	var max_w := maxf(host.size.x - margin * 2.0, 100.0)
+	# The one-line width first; wrap only what doesn't fit.
+	autowrap_mode = TextServer.AUTOWRAP_OFF
+	custom_minimum_size = Vector2.ZERO
 	reset_size()
-	position = Vector2(maxf(4.0, (host.size.x - size.x) * 0.5), 8.0 * PBIcons.editor_scale())
+	if size.x > max_w:
+		autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		custom_minimum_size.x = max_w
+		reset_size()
+	position = Vector2(maxf(margin, (host.size.x - size.x) * 0.5), margin)
