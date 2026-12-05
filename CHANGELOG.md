@@ -3,6 +3,45 @@
 Historical record of development phases, sign-off rounds, and version notes (v0.7.0 through v0.9.105).
 Active project instructions and conventions live in [CLAUDE.md](CLAUDE.md).
 
+## v0.9.192+sketchy.8 — audit fixes: object-op undo, Object ops reachable, selection after undo
+Items 4, 6 and 7 of the game project's docs/plans/poibuilder-audit.md.
+- **Merge Objects, Mirror Object, Center Pivot, Freeze Transform and Auto
+  Smooth are undoable.** They changed the mesh with no undo step, so Ctrl+Z
+  undid whatever came before. Each is now one step restoring the data, the
+  node's transform and its children's transforms (Center Pivot moves them).
+- **Merge Objects keeps the donors.** They were removed with `remove_child`
+  and never freed: gone for good, leaking until the editor closed. They now
+  leave inside the undo step, and undo puts them back at their index with
+  their owners.
+- **Merge Objects keeps what it merges.** Donor faces kept the target's
+  material at their slot index; they now keep their own (appended to the
+  target's slots, the default kept for a target without materials). UV2 and
+  colors are filled for meshes that lack them (they came out shorter than the
+  positions), tangents kept only when every mesh has them, donor smoothing
+  groups shifted past the target's, and a donor mirrored relative to the
+  target reversed so it isn't inside-out.
+- **Poibuilderize, CSG and Shading are reachable after element editing.**
+  They're Object mode's operations, and the row followed the editor's mode,
+  which stays on the element mode it remembers when a plain MeshInstance3D
+  or CSG node is selected (mode buttons disabled, no default keys). With no
+  PBMesh active the row now shows Object mode's operations.
+- **Undo and redo drop a stale element selection.** They restored the mesh's
+  topology but kept the selection's ids (an undone extrude's cap face pointed
+  past the end of the mesh; an undone delete moved the highlight to another
+  face). `PBCommand.restore_from_history` reports a topology change and the
+  plugin clears the selection, as it does after an op.
+
+Tests: test_pb_object_ops.gd — merge keeps each mesh's material, whole
+per-vertex arrays, a mirrored donor pointing outward, shifted smoothing
+groups; new test_pb_toolbar_mode_ops.gd — Object ops with no PBMesh active;
+test_pb_mesh_ops.gd — undo and redo report a topology change, a commit and a
+position-only restore don't. Each fails on sketchy.7. test_pb_editor.gd's two
+toolbar tests now edit a mesh (the row they describe). The undo steps and the
+selection clearing were checked in a headless editor (Merge Objects' donor
+back at its index with owners; undo and redo of an extrude with its cap
+selected). Merging painted meshes keeps their splat materials, but the
+donors' paint isn't re-fitted to their new placement.
+
 ## v0.9.192+sketchy.7 — audit fixes: export file safety, small-face extrude, placer readout
 Four fixes from an audit of the addon (the game project's
 docs/plans/poibuilder-audit.md, items 1, 2, 3 and 5).

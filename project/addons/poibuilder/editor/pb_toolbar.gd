@@ -346,7 +346,7 @@ func _build_ui() -> void:
 	add_child(display_popup)
 	display_popup.popup_hide.connect(func(): settings_panel_toggled.emit(false))
 
-	_apply_mode_ops(PBEditor.SelectMode.OBJECT)
+	_refresh_mode_ops()
 
 ## The PoiBuilder menu: everything that is not an editing tool.
 func _build_menu() -> void:
@@ -441,6 +441,9 @@ func _editor_icon(icon_name: String) -> Texture2D:
 	if theme == null or not theme.has_icon(icon_name, "EditorIcons"):
 		return null
 	return theme.get_icon(icon_name, "EditorIcons")
+
+## The mode whose operations the row shows (_refresh_mode_ops).
+var _ops_mode: int = -1
 
 ## Shows the current mode's operations in order (MODE_OPS) and hides the rest.
 func _apply_mode_ops(mode: PBEditor.SelectMode) -> void:
@@ -570,7 +573,20 @@ func _on_mode_changed(mode: PBEditor.SelectMode) -> void:
 	_btn_edge.set_pressed_no_signal(mode == PBEditor.SelectMode.EDGE)
 	_btn_face.set_pressed_no_signal(mode == PBEditor.SelectMode.FACE)
 	_btn_texture.set_pressed_no_signal(mode == PBEditor.SelectMode.TEXTURE)
-	_apply_mode_ops(mode)
+	_refresh_mode_ops()
+
+## The operations row follows the mode while a PBMesh is being edited, and
+## shows Object mode's otherwise: with no PBMesh active the editor keeps the
+## element mode it remembers (for coming back to a mesh), and Poibuilderize,
+## CSG and Shading, which act on plain MeshInstance3D and CSG nodes, only live
+## in Object mode's row. They were unreachable after any element editing.
+func _refresh_mode_ops() -> void:
+	var mode: PBEditor.SelectMode = PBEditor.SelectMode.OBJECT
+	if editor != null and editor.active_mesh != null:
+		mode = editor.select_mode
+	if mode != _ops_mode:
+		_ops_mode = mode
+		_apply_mode_ops(mode)
 
 func _on_space_changed(space: PBEditor.OrientationSpace) -> void:
 	var space_name: String = PBEditor.OrientationSpace.keys()[space].capitalize()
@@ -582,6 +598,7 @@ func _on_space_changed(space: PBEditor.OrientationSpace) -> void:
 ## enables when the selected mesh is a pristine factory shape. Refreshed on
 ## every selection/mode/active-mesh change.
 func _on_selection_info_changed(_arg = null) -> void:
+	_refresh_mode_ops()
 	var sel := editor.selection if editor != null else null
 	var faces_selected: bool = sel != null and sel.selected_face_count() > 0
 	var edges_selected: bool = sel != null and sel.selected_edge_count() > 0

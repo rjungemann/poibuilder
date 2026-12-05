@@ -16,7 +16,14 @@ extends RefCounted
 # ==============================================================================
 
 ## Merges multiple donor PBMesh nodes into target_mesh's PBMeshData.
-## Bakes relative transforms and rebuilds weld groups.
+## Bakes relative transforms and rebuilds weld groups. Every per-vertex array
+## stays as long as the positions: UV2 and colors are filled for meshes that
+## lack them (zero UV2, white), tangents kept only when every mesh has them.
+## Donor faces keep their own materials (appended to the target's slots,
+## shared ones reused) and their smoothing groups (shifted past the target's,
+## so they don't smooth into it), and a donor mirrored relative to the target
+## has its triangles reversed so it isn't inside-out. The donor nodes are left
+## to the caller (the plugin removes them inside the undo step).
 static func merge_meshes(target_mesh: PBMesh, donor_meshes: Array[PBMesh]) -> bool:
 	if target_mesh == null or target_mesh.pb_mesh_data == null:
 		return false
@@ -27,43 +34,63 @@ static func merge_meshes(target_mesh: PBMesh, donor_meshes: Array[PBMesh]) -> bo
 	var target_xf: Transform3D = target_mesh.global_transform if target_mesh.is_inside_tree() else target_mesh.transform
 	var target_inv_xf: Transform3D = target_xf.affine_inverse()
 
+	var donors: Array[PBMesh] = []
+	for donor in donor_meshes:
+		if donor != null and donor != target_mesh and donor.pb_mesh_data != null:
+			donors.append(donor)
+	if donors.is_empty():
+		return false
+
+	var all_data: Array[PBMeshData] = [target_data]
+	for donor in donors:
+		all_data.append(donor.pb_mesh_data)
+	var any_uv2 := false
+	var any_colors := false
+	var all_tangents := true
+	for md in all_data:
+		var vc := md.positions.size()
+		any_uv2 = any_uv2 or md.textures1.size() == vc and vc > 0
+		any_colors = any_colors or md.colors.size() == vc and vc > 0
+		all_tangents = all_tangents and md.tangents.size() == vc * 4 and vc > 0
+
 	var new_positions: PackedVector3Array = target_data.positions.duplicate()
-	var new_uvs: PackedVector2Array = target_data.textures0.duplicate()
-	var new_colors: PackedColorArray = target_data.colors.duplicate()
+	var new_uvs := _vertex_uvs(target_data.textures0, target_data.positions.size())
+	var new_uv2 := _vertex_uvs(target_data.textures1, target_data.positions.size())
+	var new_colors := _vertex_colors(target_data.colors, target_data.positions.size())
+	var new_tangents: PackedFloat32Array = target_data.tangents.duplicate() if all_tangents else PackedFloat32Array()
+	var new_materials: Array[Material] = target_data.materials.duplicate()
+	# A target without materials draws with the default one; give it slot 0 so
+	# the donors' materials appended after it don't take over its faces.
+	if new_materials.is_empty():
+		new_materials.append(PBMeshData.get_default_material())
 	var new_faces: Array[PBFace] = []
+	var group_offset := 0
 	for f in target_data.faces:
 		if f != null:
 			new_faces.append(f.duplicate_face())
+			group_offset = maxi(group_offset, f.smoothing_group)
 
-	var has_colors := not target_data.colors.is_empty()
-
-	for donor in donor_meshes:
-		if donor == null or donor == target_mesh or donor.pb_mesh_data == null:
-			continue
+	for donor in donors:
 		var donor_data: PBMeshData = donor.pb_mesh_data
 		var donor_xf: Transform3D = donor.global_transform if donor.is_inside_tree() else donor.transform
 		var rel_xf: Transform3D = target_inv_xf * donor_xf
+		var mirrored := rel_xf.basis.determinant() < 0.0
 
 		var v_offset: int = new_positions.size()
+		var vc := donor_data.positions.size()
 		for pos in donor_data.positions:
 			new_positions.append(rel_xf * pos)
+		new_uvs.append_array(_vertex_uvs(donor_data.textures0, vc))
+		new_uv2.append_array(_vertex_uvs(donor_data.textures1, vc))
+		new_colors.append_array(_vertex_colors(donor_data.colors, vc))
+		if all_tangents:
+			for i in range(vc):
+				var t := (rel_xf.basis * Vector3(donor_data.tangents[i * 4],
+					donor_data.tangents[i * 4 + 1], donor_data.tangents[i * 4 + 2])).normalized()
+				var w: float = donor_data.tangents[i * 4 + 3]
+				new_tangents.append_array([t.x, t.y, t.z, -w if mirrored else w])
 
-		if not donor_data.textures0.is_empty() and donor_data.textures0.size() == donor_data.positions.size():
-			for uv in donor_data.textures0:
-				new_uvs.append(uv)
-		else:
-			for i in range(donor_data.positions.size()):
-				new_uvs.append(Vector2.ZERO)
-
-		if has_colors or not donor_data.colors.is_empty():
-			has_colors = true
-			if not donor_data.colors.is_empty():
-				for col in donor_data.colors:
-					new_colors.append(col)
-			else:
-				for i in range(donor_data.positions.size()):
-					new_colors.append(Color.WHITE)
-
+		var donor_groups := 0
 		for face in donor_data.faces:
 			if face == null:
 				continue
@@ -71,21 +98,63 @@ static func merge_meshes(target_mesh: PBMesh, donor_meshes: Array[PBMesh]) -> bo
 			var shifted_indices := PackedInt32Array()
 			for idx in cloned.get_indexes():
 				shifted_indices.append(idx + v_offset)
+			if mirrored:
+				for t in range(0, shifted_indices.size() - 2, 3):
+					var swap := shifted_indices[t + 1]
+					shifted_indices[t + 1] = shifted_indices[t + 2]
+					shifted_indices[t + 2] = swap
 			cloned.set_indexes(shifted_indices)
+			if cloned.smoothing_group > 0:
+				donor_groups = maxi(donor_groups, cloned.smoothing_group)
+				cloned.smoothing_group += group_offset
+			cloned.submesh_index = _merged_material_slot(new_materials, donor_data.get_face_material(face))
 			cloned.invalidate_cache()
 			new_faces.append(cloned)
+		group_offset += donor_groups
 
 	target_data.positions = new_positions
 	target_data.textures0 = new_uvs
-	if has_colors:
-		target_data.colors = new_colors
+	target_data.textures1 = new_uv2 if any_uv2 else PackedVector2Array()
+	target_data.colors = new_colors if any_colors else PackedColorArray()
+	target_data.tangents = new_tangents
+	target_data.splat_uvs = PackedVector2Array()
+	target_data.materials = new_materials
 	target_data.faces = new_faces
 	target_data.invalidate_caches()
 	target_data.rebuild_welds()
 	target_data.calculate_normals()
+	for mat in new_materials:
+		if PBSplat.is_splat_material(mat):
+			PBSplat.ensure_mesh_splat_uv(target_data)
+			break
 	target_data.shape_edited = true
 	target_mesh.rebuild()
 	return true
+
+## `uvs` when it has one per vertex, else `count` zeros.
+static func _vertex_uvs(uvs: PackedVector2Array, count: int) -> PackedVector2Array:
+	if uvs.size() == count:
+		return uvs.duplicate()
+	var out := PackedVector2Array()
+	out.resize(count)
+	return out
+
+## `colors` when it has one per vertex, else `count` whites.
+static func _vertex_colors(colors: PackedColorArray, count: int) -> PackedColorArray:
+	if colors.size() == count:
+		return colors.duplicate()
+	var out := PackedColorArray()
+	out.resize(count)
+	out.fill(Color.WHITE)
+	return out
+
+## The slot of `mat` in `materials`, appending it when it isn't there yet.
+static func _merged_material_slot(materials: Array[Material], mat: Material) -> int:
+	var idx := materials.find(mat)
+	if idx == -1:
+		idx = materials.size()
+		materials.append(mat)
+	return idx
 
 # ==============================================================================
 # Mirror Object

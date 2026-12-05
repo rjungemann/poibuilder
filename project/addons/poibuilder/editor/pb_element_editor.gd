@@ -2398,7 +2398,7 @@ func _restore_full_mesh(target: Variant, snapshot: PBMeshData) -> void:
 		if logger != null:
 			logger.warn("undo", "_restore_full_mesh skipped (node missing or dataless)")
 		return
-	PBCommand.restore_mesh_data(mesh_node.pb_mesh_data, snapshot)
+	PBCommand.restore_from_history(mesh_node.pb_mesh_data, snapshot)
 	mesh_node.pb_mesh_data.invalidate_caches()
 	mesh_node.rebuild()
 	mesh_node.update_gizmos()

@@ -204,6 +204,28 @@ func test_extrude_every_face_of_the_stepped_shapes():
 				refused.append(fi)
 		assert_eq(refused, [] as Array[int], "every %s face extrudes" % shape)
 
+## v0.9.192+sketchy.8: undo and redo report a topology change, so the plugin
+## can drop the element selection; they restored the mesh but left the ids
+## (an undone extrude's cap face id pointed past the end of the mesh).
+func test_history_restore_reports_topology_changes():
+	var reported: Array = []
+	PBCommand.history_topology_restored = func(d): reported.append(d)
+	var data := _cube()
+	var cmd := CmdMeshOp.new(data, "Extrude Faces")
+	assert_true(PBMeshOps.extrude_faces(data, PackedInt32Array([4]), 0.25)["ok"])
+	cmd.capture_after()
+	cmd.do_it()
+	assert_eq(reported.size(), 0, "a step's own commit changes nothing")
+	cmd.undo_it()
+	assert_eq(reported, [data], "undoing the extrude reports it")
+	cmd.do_it()
+	assert_eq(reported.size(), 2, "so does redoing it")
+	var moved := PBCommand.copy_mesh_data(data)
+	moved.positions[0] += Vector3.UP
+	PBCommand.restore_from_history(data, moved)
+	assert_eq(reported.size(), 2, "a position-only restore keeps the selection")
+	PBCommand.history_topology_restored = Callable()
+
 func test_extrude_refuses_a_region_whose_normals_cancel():
 	# Both sides of a zero-thickness wall: one region (they share every edge)
 	# with no direction to extrude along.

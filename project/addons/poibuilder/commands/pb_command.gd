@@ -110,6 +110,28 @@ static func _copy_mesh_data(source: PBMeshData, cold: bool) -> PBMeshData:
 	copy.invalidate_caches()
 	return copy
 
+## Called with the PBMeshData whenever an undo or redo (restore_from_history)
+## changes its topology. The plugin sets it to clear the element selection,
+## whose face, edge and vertex ids no longer mean what they did.
+static var history_topology_restored: Callable = Callable()
+
+## restore_mesh_data for undo and redo steps: also reports a topology change
+## through history_topology_restored. A step's own commit (do applied onto the
+## state it captured) changes nothing and reports nothing.
+static func restore_from_history(target: PBMeshData, snapshot: PBMeshData) -> void:
+	if target == null or snapshot == null:
+		return
+	var before := _topology_signature(target)
+	restore_mesh_data(target, snapshot)
+	if _topology_signature(target) != before and history_topology_restored.is_valid():
+		history_topology_restored.call(target)
+
+static func _topology_signature(data: PBMeshData) -> Array:
+	var face_sizes := PackedInt32Array()
+	for f in data.faces:
+		face_sizes.append(f.get_indexes().size() if f != null else -1)
+	return [data.positions.size(), data.shared_vertices.size(), face_sizes]
+
 ## Deep copies snapshot data back into an existing target PBMeshData resource.
 ## Keeps object identity of target intact so references (such as PBMesh.pb_mesh_data) remain valid.
 static func restore_mesh_data(target: PBMeshData, snapshot: PBMeshData) -> void:

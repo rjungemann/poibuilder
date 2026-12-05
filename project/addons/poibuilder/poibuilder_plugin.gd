@@ -107,7 +107,7 @@ var _last_scroll_scan_msec: int = -10000
 func _get_plugin_name() -> String:
 	return "PoiBuilder"
 
-const VERSION := "0.9.192+sketchy.7"
+const VERSION := "0.9.192+sketchy.8"
 
 ## How shapes are drawn: 0 = drag a base (ProBuilder, default), 1 = edge
 ## first (GoBuild: click an edge at any angle, pull the depth, then height).
@@ -306,6 +306,7 @@ func _enter_tree():
 	# Listen for selection changes
 	var selection: EditorSelection = get_editor_interface().get_selection()
 	selection.selection_changed.connect(_on_selection_changed)
+	PBCommand.history_topology_restored = _on_history_topology_restored
 
 	logger.info("plugin", "PoiBuilder plugin initialized")
 
@@ -336,6 +337,7 @@ func _exit_tree():
 		sprite_placer.abort()
 	if particle_placer != null and particle_placer.is_active():
 		particle_placer.abort()
+	PBCommand.history_topology_restored = Callable()
 	# Disconnect selection
 	var selection: EditorSelection = get_editor_interface().get_selection()
 	if selection.selection_changed.is_connected(_on_selection_changed):
@@ -2325,22 +2327,40 @@ func _perform_merge_objects() -> void:
 	var donors: Array[PBMesh] = []
 	for i in range(1, pb_meshes.size()):
 		donors.append(pb_meshes[i])
-	var success := PBObjectOps.merge_meshes(target, donors)
-	if success:
-		for d in donors:
-			if d.get_parent() != null:
-				d.get_parent().remove_child(d)
-		if logger:
-			logger.info("plugin", "Merged %d objects into %s" % [donors.size(), target.name])
+	var before := _object_state(target)
+	if not PBObjectOps.merge_meshes(target, donors):
+		return
+	var after := _object_state(target)
+	# The donors leave the scene inside the undo step: undo puts them back
+	# where they were, owners included (removing a node clears the owner of
+	# everything in it), and the history keeps them alive meanwhile.
+	var slots: Array = []
+	for d in donors:
+		if d.get_parent() != null:
+			slots.append(_node_slot(d))
+	_detach_nodes(slots)
+	var tid := target.get_instance_id()
+	var undo := get_undo_redo()
+	undo.create_action("Merge Objects", UndoRedo.MERGE_DISABLE, target)
+	undo.add_do_method(self, "_restore_object_state", tid, after)
+	undo.add_do_method(self, "_detach_nodes", slots)
+	undo.add_undo_method(self, "_restore_object_state", tid, before)
+	undo.add_undo_method(self, "_reattach_nodes", slots)
+	for slot in slots:
+		undo.add_undo_reference(slot["node"])
+	undo.commit_action(false)
+	_after_object_op(target)
+	if logger:
+		logger.info("plugin", "Merged %d objects into %s" % [donors.size(), target.name])
 
 func _perform_mirror_object() -> void:
 	var mesh := editor.active_mesh
 	if mesh == null or mesh.pb_mesh_data == null:
 		return
-	var success := PBObjectOps.mirror_mesh_data(mesh.pb_mesh_data, Vector3.AXIS_X)
-	if success:
+	var before := _object_state(mesh)
+	if PBObjectOps.mirror_mesh_data(mesh.pb_mesh_data, Vector3.AXIS_X):
 		mesh.rebuild()
-		mesh.update_gizmos()
+		_commit_object_op(mesh, "Mirror Object", before)
 		if logger:
 			logger.info("plugin", "Mirrored %s across X" % mesh.name)
 
@@ -2348,9 +2368,9 @@ func _perform_center_pivot() -> void:
 	var mesh := editor.active_mesh
 	if mesh == null or mesh.pb_mesh_data == null:
 		return
-	var success := PBObjectOps.center_pivot(mesh)
-	if success:
-		mesh.update_gizmos()
+	var before := _object_state(mesh)
+	if PBObjectOps.center_pivot(mesh):
+		_commit_object_op(mesh, "Center Pivot", before)
 		if logger:
 			logger.info("plugin", "Centered pivot of %s" % mesh.name)
 	elif logger:
@@ -2362,11 +2382,95 @@ func _perform_freeze_transform() -> void:
 	var mesh := editor.active_mesh
 	if mesh == null or mesh.pb_mesh_data == null:
 		return
-	var success := PBObjectOps.freeze_transform(mesh)
-	if success:
-		mesh.update_gizmos()
+	var before := _object_state(mesh)
+	if PBObjectOps.freeze_transform(mesh):
+		_commit_object_op(mesh, "Freeze Transform", before)
 		if logger:
 			logger.info("plugin", "Froze transform of %s" % mesh.name)
+
+## What a whole-object op may change on `mesh`: its data, its transform, and
+## its Node3D children's transforms (Center Pivot moves them to compensate).
+func _object_state(mesh: PBMesh) -> Dictionary:
+	var children := {}
+	for c in mesh.get_children():
+		if c is Node3D:
+			children[c] = (c as Node3D).transform
+	return {"data": PBCommand.copy_mesh_data(mesh.pb_mesh_data), "xf": mesh.transform,
+		"children": children}
+
+func _restore_object_state(mesh_id: int, state: Dictionary) -> void:
+	var mesh := instance_from_id(mesh_id) as PBMesh
+	if mesh == null or not is_instance_valid(mesh):
+		return
+	mesh.transform = state["xf"]
+	var children: Dictionary = state["children"]
+	for c in children:
+		if is_instance_valid(c):
+			(c as Node3D).transform = children[c]
+	_restore_mesh_snapshot(mesh_id, state["data"])
+	_after_object_op(mesh)
+
+## Records an already-applied whole-object op as one undo step.
+func _commit_object_op(mesh: PBMesh, action_name: String, before: Dictionary) -> void:
+	var mid := mesh.get_instance_id()
+	var undo := get_undo_redo()
+	undo.create_action(action_name, UndoRedo.MERGE_DISABLE, mesh)
+	undo.add_do_method(self, "_restore_object_state", mid, _object_state(mesh))
+	undo.add_undo_method(self, "_restore_object_state", mid, before)
+	undo.commit_action(false)
+	_after_object_op(mesh)
+
+## An undo or redo changed `data`'s topology. The element selection survives
+## it in the engine (subgizmo ids) and in PBSelection, pointing past the end of
+## the mesh or at other faces: drop it, as _finish_mesh_op does after an op.
+func _on_history_topology_restored(data: PBMeshData) -> void:
+	var mesh := editor.active_mesh
+	if mesh == null or not is_instance_valid(mesh) or mesh.pb_mesh_data != data:
+		return
+	editor.hover_id = -1
+	_hover_drawn_last = -1
+	gizmo_plugin.element_editor.reset_side_faces()
+	editor.selection.clear_all()
+	mesh.clear_subgizmo_selection()
+	mesh.update_gizmos()
+
+## Element ids may not survive an object op or its undo: drop the selection.
+func _after_object_op(mesh: PBMesh) -> void:
+	if mesh == editor.active_mesh and editor.selection != null:
+		editor.selection.clear_all()
+		mesh.clear_subgizmo_selection()
+	mesh.update_gizmos()
+
+## Where `node` sits, and the owner of it and of everything under it.
+func _node_slot(node: Node) -> Dictionary:
+	var owners: Array = []
+	var stack: Array[Node] = [node]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		if n.owner != null:
+			owners.append([n, n.owner])
+		stack.append_array(n.get_children())
+	return {"node": node, "parent": node.get_parent(), "index": node.get_index(), "owners": owners}
+
+func _detach_nodes(slots: Array) -> void:
+	for slot in slots:
+		var node: Node = slot["node"]
+		if is_instance_valid(node) and node.get_parent() != null:
+			node.get_parent().remove_child(node)
+
+func _reattach_nodes(slots: Array) -> void:
+	var ordered := slots.duplicate()
+	ordered.sort_custom(func(a, b): return a["index"] < b["index"])
+	for slot in ordered:
+		var node: Node = slot["node"]
+		var parent: Node = slot["parent"]
+		if not is_instance_valid(node) or not is_instance_valid(parent) or node.get_parent() != null:
+			continue
+		parent.add_child(node)
+		parent.move_child(node, mini(int(slot["index"]), parent.get_child_count() - 1))
+		for pair in slot["owners"]:
+			if is_instance_valid(pair[0]) and is_instance_valid(pair[1]):
+				(pair[0] as Node).owner = pair[1]
 
 func _collect_convertible_nodes(nodes: Array[Node]) -> Array[Node]:
 	var result: Array[Node] = []
@@ -2601,9 +2705,10 @@ func _perform_auto_smooth() -> void:
 	var mesh := editor.active_mesh
 	if mesh == null or mesh.pb_mesh_data == null:
 		return
+	var before := _object_state(mesh)
 	var count := PBSmoothGroups.auto_smooth(mesh.pb_mesh_data, 45.0)
 	mesh.rebuild()
-	mesh.update_gizmos()
+	_commit_object_op(mesh, "Auto Smooth", before)
 	if logger:
 		logger.info("plugin", "Auto-smoothed %s: created %d smoothing groups" % [mesh.name, count])
 
@@ -4901,7 +5006,7 @@ func _restore_mesh_snapshot(target: Variant, snapshot: PBMeshData) -> void:
 		mesh = instance_from_id(target) as PBMesh
 	if mesh == null or not is_instance_valid(mesh) or mesh.pb_mesh_data == null:
 		return
-	PBCommand.restore_mesh_data(mesh.pb_mesh_data, snapshot)
+	PBCommand.restore_from_history(mesh.pb_mesh_data, snapshot)
 	mesh.rebuild()
 	mesh.update_gizmos()
 	if logger:

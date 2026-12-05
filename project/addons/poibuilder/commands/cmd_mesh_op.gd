@@ -60,7 +60,7 @@ func _release_paint_sources() -> void:
 func _apply_snapshot(snapshot: PBMeshData) -> void:
 	if target_mesh == null or snapshot == null:
 		return
-	PBCommand.restore_mesh_data(target_mesh, snapshot)
+	PBCommand.restore_from_history(target_mesh, snapshot)
 	if node != null and is_instance_valid(node):
 		node.pb_mesh_data.invalidate_caches()
 		node.rebuild()

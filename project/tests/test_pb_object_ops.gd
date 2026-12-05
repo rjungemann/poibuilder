@@ -33,6 +33,57 @@ func test_merge_meshes() -> void:
 			break
 	assert_true(found_shifted, "Donor vertices should be offset by donor's relative transform")
 
+## v0.9.192+sketchy.8: donor faces keep their own materials (appended to the
+## target's slots); they took the target's material at whatever slot index
+## they had. A target without materials keeps the default on its own faces.
+func test_merge_keeps_each_mesh_material() -> void:
+	var red := StandardMaterial3D.new()
+	cube_b.pb_mesh_data.materials = [red]
+	assert_true(PBObjectOps.merge_meshes(cube_a, [cube_b]))
+	var md := cube_a.pb_mesh_data
+	for fi in range(6):
+		assert_eq(md.get_face_material(md.faces[fi]), PBMeshData.get_default_material(),
+			"target face %d keeps the default material" % fi)
+	for fi in range(6, 12):
+		assert_eq(md.get_face_material(md.faces[fi]), red, "donor face %d keeps its material" % fi)
+
+## v0.9.192+sketchy.8: every per-vertex array stays as long as the positions.
+func test_merge_keeps_per_vertex_arrays_whole() -> void:
+	var c := PackedColorArray()
+	c.resize(cube_b.pb_mesh_data.positions.size())
+	c.fill(Color.RED)
+	cube_b.pb_mesh_data.colors = c
+	cube_a.pb_mesh_data.textures1 = cube_a.pb_mesh_data.textures0.duplicate()
+	assert_true(PBObjectOps.merge_meshes(cube_a, [cube_b]))
+	var md := cube_a.pb_mesh_data
+	assert_eq(md.validate(), "", "merged data is consistent")
+	assert_eq(md.colors.size(), md.positions.size(), "colors cover the target too")
+	assert_eq(md.colors[0], Color.WHITE, "the target's vertices get white")
+	assert_eq(md.colors[md.positions.size() - 1], Color.RED, "the donor keeps its colors")
+	assert_eq(md.textures1.size(), md.positions.size(), "UV2 covers the donor too")
+
+## v0.9.192+sketchy.8: a donor mirrored relative to the target is reversed,
+## so its faces still point outward.
+func test_merge_mirrored_donor_points_outward() -> void:
+	cube_b.scale = Vector3(-1, 1, 1)
+	assert_true(PBObjectOps.merge_meshes(cube_a, [cube_b]))
+	var md := cube_a.pb_mesh_data
+	var center := Vector3(3, 0, 0)
+	for fi in range(6, 12):
+		var f: PBFace = md.faces[fi]
+		var norm: Vector3 = PBMath.normal_from_positions(md.positions, f.get_indexes())
+		var centroid: Vector3 = PBMath.average(md.positions, f.get_distinct_indexes())
+		assert_gt(norm.dot(centroid - center), 0.0, "mirrored donor face %d points outward" % fi)
+
+## v0.9.192+sketchy.8: donor smoothing groups move past the target's, so the
+## two meshes don't smooth into each other.
+func test_merge_shifts_donor_smoothing_groups() -> void:
+	cube_a.pb_mesh_data.faces[0].smoothing_group = 1
+	cube_b.pb_mesh_data.faces[0].smoothing_group = 1
+	assert_true(PBObjectOps.merge_meshes(cube_a, [cube_b]))
+	assert_eq(cube_a.pb_mesh_data.faces[0].smoothing_group, 1)
+	assert_eq(cube_a.pb_mesh_data.faces[6].smoothing_group, 2)
+
 # ==============================================================================
 # Mirror Object
 # ==============================================================================

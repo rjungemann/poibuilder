@@ -262,6 +262,12 @@ func test_toolbar_operations_follow_the_mode():
 		return out
 	assert_eq(shown.call(), ["OpMerge Objs", "OpMirror", "OpCenter Pivot", "OpFreeze Xform", "OpAuto Smooth",
 		"CsgMenu", "OpPoibuilderize", "ShadingMenu"], "Object mode")
+	# The row follows the mode while a PBMesh is being edited (sketchy.8;
+	# with none active it stays on Object mode's, test_pb_toolbar_mode_ops).
+	var mesh := PBMesh.new()
+	mesh.pb_mesh_data = PBMeshData.create_cube(1.0)
+	add_child_autofree(mesh)
+	ed.active_mesh = mesh
 	ed.select_mode = PBEditor.SelectMode.VERTEX
 	assert_eq(shown.call(), ["OpWeld", "OpConnect", "OpCollapse", "OpFill Hole", "OpKnife"], "Vertex mode")
 	ed.select_mode = PBEditor.SelectMode.EDGE
@@ -279,6 +285,10 @@ func test_toolbar_menus_mirror_the_buttons_enabled_state():
 	var ed := PBEditor.new()
 	add_child_autofree(tb)
 	tb.editor = ed
+	var mesh := PBMesh.new()
+	mesh.pb_mesh_data = PBMeshData.create_cube(1.0)
+	add_child_autofree(mesh)
+	ed.active_mesh = mesh
 	ed.select_mode = PBEditor.SelectMode.FACE
 	var got: Array = []
 	tb.operation_requested.connect(func(op: String): got.append(op))
