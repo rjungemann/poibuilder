@@ -18,13 +18,16 @@ The PoiBuilder menu's [[btn:materials::PoiBuilder Dock]] focuses the PoiBuilder 
 
 The palette itself:
 
-- Swatch grid of project materials.
-- **Filter** box above it: type part of a name to show only the matching cards.
-- **Card size** slider beside the filter, or [[kbd:Ctrl]]+mouse wheel over the
-  palette (32–160 px, like the FileSystem dock). The Shapes palette uses the
-  same size.
-- The palette and the tools below it scroll together, in one scroll. Card
-  size is saved per project.
+- Previews of the project's materials and textures with their names, like
+  the FileSystem dock.
+- **Filter** box above it: type words from a name to show only what has them
+  all.
+- The list button beside it shows the palette as a list (the files' paths,
+  small icons). Pinch, or [[kbd:Ctrl]]+mouse wheel over the palette, zooms;
+  right-click empty space for Zoom In / Out / Actual Size. Each palette
+  (materials, paint textures, stamps, sprites, emitters, shapes) keeps its own
+  view and zoom, per project.
+- The palette and the tools below it scroll together, in one scroll.
 - Click a face (face or texture mode), click a swatch — that face takes the material.
 - Drag a texture from the FileSystem dock onto a face.
 - **+ Add** pulls a material or texture from anywhere in the project; the
@@ -44,7 +47,7 @@ If a ramp still looks stretched, that is a projection job: [UV editor](uv.html).
 
 ## Smoothing
 
-[[btn:smooth_auto::Auto Smooth]] (Object mode's operations) sets smoothing groups from a 45° dihedral. Hard edges stay hard; shallow joins pick up shared normals. Lighting, not geometry.
+[[btn:smooth_auto::Auto Smooth]] (Object mode's operations) sets smoothing groups from a dihedral angle, 45° to start. A small panel floats over the viewport with the angle: change it and the smoothing runs again, still one undo step. Hard edges stay hard; shallow joins pick up shared normals. Lighting, not geometry.
 
 ## Particle emitters
 

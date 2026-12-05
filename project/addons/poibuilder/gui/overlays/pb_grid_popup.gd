@@ -24,9 +24,18 @@ signal vertex_snap_toggled(pressed: bool)
 signal proportional_toggled(pressed: bool)
 signal proportional_radius_changed(radius: float)
 
+## The title row's float button: float the settings in the viewport, where
+## they stay open while the user works (user feedback: Grid Settings used to
+## float as a PoiBuilder panel; the popover closes on every click away).
+signal float_requested
+
 ## Setting key -> its control (CheckBox or SpinBox).
 var controls: Dictionary = {}
 var _step_label: Label
+## The controls (a VBoxContainer), lent to a floating panel by take_content.
+var content: VBoxContainer
+var _title_row: HBoxContainer
+var _float_btn: Button
 
 func _init() -> void:
 	name = "GridPopup"
@@ -38,11 +47,23 @@ func _build() -> void:
 	box.add_theme_constant_override("separation", 4)
 	box.custom_minimum_size = Vector2(260, 0) * PBIcons.editor_scale()
 	add_child(box)
+	content = box
 
+	_title_row = HBoxContainer.new()
+	_title_row.name = "TitleRow"
+	box.add_child(_title_row)
 	var title := Label.new()
 	title.name = "Title"
 	title.text = "Grid Settings"
-	box.add_child(title)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_title_row.add_child(title)
+	_float_btn = Button.new()
+	_float_btn.name = "FloatButton"
+	_float_btn.flat = true
+	_float_btn.focus_mode = Control.FOCUS_NONE
+	_float_btn.tooltip_text = "Float in the viewport: stays open while you work"
+	_float_btn.pressed.connect(func(): float_requested.emit())
+	_title_row.add_child(_float_btn)
 
 	# The toggles, in a row of their own: in the 2-column grid below their odd
 	# count pushed every label/value pair one cell over.
@@ -138,6 +159,31 @@ func _build() -> void:
 	reset_btn.tooltip_text = "Reset all grid settings to defaults (1m unit, 5 subdivisions, 0 elevation, snapping on)"
 	reset_btn.pressed.connect(func(): grid_reset_pressed.emit())
 	footer.add_child(reset_btn)
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_THEME_CHANGED or what == NOTIFICATION_ENTER_TREE:
+		var theme := EditorInterface.get_editor_theme() if Engine.is_editor_hint() else null
+		var icon: Texture2D = theme.get_icon("MakeFloating", "EditorIcons") if theme != null else null
+		_float_btn.icon = icon
+		_float_btn.text = "" if icon != null else "Float"
+
+## Hands the controls over to a floating panel (their signals keep coming
+## from this popover); the title row stays behind, the panel has its own.
+func take_content() -> VBoxContainer:
+	_title_row.visible = false
+	if content.get_parent() == self:
+		remove_child(content)
+	return content
+
+## Takes the controls back from the floating panel.
+func restore_content() -> void:
+	if content.get_parent() != null:
+		content.get_parent().remove_child(content)
+	_title_row.visible = true
+	add_child(content)
+
+func is_content_lent() -> bool:
+	return content.get_parent() != self
 
 func _add_check(parent: Control, key: StringName, node_name: String, text: String, tip: String) -> CheckBox:
 	var check := CheckBox.new()

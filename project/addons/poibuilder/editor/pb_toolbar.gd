@@ -58,6 +58,10 @@ signal reset_panel_requested
 
 ## Grid Settings opened or closed (the grid draws while it is open).
 signal grid_panel_toggled(open: bool)
+## Grid Settings' float button, and a click on the grid button while they
+## float (it closes the floating panel). The plugin owns the panel.
+signal grid_float_requested
+signal grid_float_close_requested
 
 ## The PoiBuilder dock and the UV editor (PoiBuilder menu; UV also in Texture mode).
 signal materials_dock_requested
@@ -91,7 +95,8 @@ signal proportional_radius_changed(radius: float)
 const MODE_OPS := {
 	PBEditor.SelectMode.OBJECT: ["merge_objects", "mirror_object", "center_pivot", "freeze_transform",
 		"smooth_auto", "csg", "poibuilderize", "shading"],
-	PBEditor.SelectMode.VERTEX: ["weld_vertices", "connect_edges", "collapse_elements", "fill_hole", "knife_tool"],
+	PBEditor.SelectMode.VERTEX: ["weld_vertices", "merge_by_distance", "connect_edges", "collapse_elements",
+		"fill_hole", "knife_tool"],
 	PBEditor.SelectMode.EDGE: ["extrude_faces", "bevel_edges", "bridge_edges", "insert_edge_loop",
 		"connect_edges", "collapse_elements", "fill_hole", "knife_tool"],
 	PBEditor.SelectMode.FACE: ["extrude_faces", "inset_faces", "bevel_edges", "merge_faces",
@@ -147,6 +152,9 @@ var display_popup: PBDisplayPopup
 ## Popover -> when it last closed (ms). A click on its own button that closed
 ## it by clicking away must not open it again.
 var _popup_closed_at: Dictionary = {}
+## Grid Settings float in the viewport (the grid button stays pressed, and a
+## click on it closes them).
+var grid_floating := false
 
 var editor: PBEditor = null:
 	set = set_editor
@@ -245,6 +253,7 @@ func _build_ui() -> void:
 	_make_op_button("Merge", "merge_faces", "Merge edge-adjacent selected faces into one n-gon", "icon_merge.svg")
 	_make_op_button("Subdiv", "subdivide_faces", "Subdivide the selected quads into 4", "icon_subdivide.svg")
 	_make_op_button("Weld", "weld_vertices", "Weld the selected vertices together at their centroid", "icon_weld.svg")
+	_make_op_button("Merge by Distance", "merge_by_distance", "Merge vertices closer together than a distance (the selected vertices, or the whole mesh); set the distance in its panel", "icon_merge_distance.svg")
 	_make_op_button("Detach", "detach_faces", "Detach the selected faces into a new PBMesh node", "icon_detach.svg")
 	_make_op_button("Del", "delete_faces", "Delete the selected faces", "icon_delete.svg")
 
@@ -270,7 +279,7 @@ func _build_ui() -> void:
 	_make_op_button("CSG Subtract", "csg_subtract", "Subtract the LAST-selected mesh from the FIRST-selected mesh", "icon_csg_subtract.svg")
 	_make_op_button("CSG Intersect", "csg_intersect", "Solid intersection of the selected meshes (select target first, cutter last)", "icon_csg_intersect.svg")
 
-	_make_op_button("Auto Smooth", "smooth_auto", "Auto-smooth faces by dihedral angle (45 deg)", "icon_auto_smooth.svg")
+	_make_op_button("Auto Smooth", "smooth_auto", "Smooth faces that meet at less than an angle; set the angle in its panel", "icon_auto_smooth.svg")
 
 	_btn_uv_editor = Button.new()
 	_btn_uv_editor.name = "UvEditorButton"
@@ -339,6 +348,7 @@ func _build_ui() -> void:
 	grid_popup.vertex_snap_toggled.connect(func(on: bool): vertex_snap_toggled.emit(on))
 	grid_popup.proportional_toggled.connect(func(on: bool): proportional_toggled.emit(on))
 	grid_popup.proportional_radius_changed.connect(func(r: float): proportional_radius_changed.emit(r))
+	grid_popup.float_requested.connect(func(): grid_float_requested.emit())
 
 	display_popup = PBDisplayPopup.new()
 	add_child(display_popup)
@@ -426,7 +436,7 @@ func _op_icon(op_name: String) -> String:
 		"bridge_edges": "icon_bridge.svg", "insert_edge_loop": "icon_loop_cut.svg",
 		"merge_faces": "icon_merge.svg", "subdivide_faces": "icon_subdivide.svg",
 		"weld_vertices": "icon_weld.svg", "detach_faces": "icon_detach.svg",
-		"delete_faces": "icon_delete.svg",
+		"delete_faces": "icon_delete.svg", "merge_by_distance": "icon_merge_distance.svg",
 	}.get(op_name, "")
 
 ## First of the editor theme's icons by name (null outside the editor).
@@ -685,6 +695,8 @@ func _on_selection_info_changed(_arg = null) -> void:
 		_op_buttons["csg_intersect"].disabled = false
 	if _op_buttons.has("smooth_auto"):
 		_op_buttons["smooth_auto"].disabled = not has_mesh
+	if _op_buttons.has("merge_by_distance"):
+		_op_buttons["merge_by_distance"].disabled = not (in_vertex and has_mesh)
 	_btn_edit_params.disabled = not _active_mesh_editable()
 	_btn_edit_params.visible = not _btn_edit_params.disabled
 
@@ -777,6 +789,10 @@ func sync_grid(g: PBGrid) -> void:
 ## reports both.
 func _wire_popup(popup: Popup, button: BaseButton, open_signal: Signal) -> void:
 	button.toggled.connect(func(on: bool):
+		if popup == grid_popup and grid_floating:
+			if not on:
+				grid_float_close_requested.emit()
+			return
 		if on and Time.get_ticks_msec() - int(_popup_closed_at.get(popup, -100000)) < 250:
 			button.set_pressed_no_signal(false)
 			return
@@ -787,6 +803,8 @@ func _wire_popup(popup: Popup, button: BaseButton, open_signal: Signal) -> void:
 		open_signal.emit(on))
 	popup.popup_hide.connect(func():
 		_popup_closed_at[popup] = Time.get_ticks_msec()
+		if popup == grid_popup and grid_floating:
+			return  # it closed to float: the button stays pressed
 		if button.button_pressed:
 			button.set_pressed_no_signal(false)
 			open_signal.emit(false))
@@ -799,6 +817,23 @@ func _open_under(popup: Popup, anchor: Control) -> void:
 	popup.reset_size()
 	popup.position = Vector2i(below)
 	popup.popup()
+
+## Floats Grid Settings (or docks them back into the popover): the grid
+## button shows them open while they float.
+func set_grid_floating(on: bool) -> void:
+	grid_floating = on
+	_btn_grid_panel.set_pressed_no_signal(on)
+	if on and grid_popup.visible:
+		grid_popup.hide()
+
+## An op's toolbar button (null when there is none). Visible or in the ⋮
+## menu, it is where the op's floating panel lines up.
+func op_button(op_name: String) -> Button:
+	var b: Button = _op_buttons.get(op_name)
+	return b if b != null and b.is_visible_in_tree() else null
+
+func grid_button() -> Button:
+	return _btn_grid_panel
 
 func new_shape_button() -> MenuButton:
 	return _btn_new_shape

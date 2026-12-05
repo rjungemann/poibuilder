@@ -46,9 +46,11 @@ func test_palette_and_tools_share_one_scroll():
 	assert_eq(scrolls.size(), 1, "one scroll in the dock, got %s" % [scrolls])
 	assert_eq(dock._body_scroll, scrolls[0] if not scrolls.is_empty() else null, "the body scroll")
 	assert_true(dock._body.vertical, "side dock: palette above, tools below")
-	assert_true(dock._body_scroll.is_ancestor_of(dock._material_grid), "the palette scrolls with the body")
+	assert_true(dock._body_scroll.is_ancestor_of(dock._material_list), "the palette scrolls with the body")
 	assert_true(dock._body_scroll.is_ancestor_of(dock._uv_and_tint_section), "so do the tools")
-	assert_true(dock._body_scroll.is_ancestor_of(dock._shape_palette_grid), "and the shape palette")
+	assert_true(dock._body_scroll.is_ancestor_of(dock._shape_list), "and the shape palette")
+	assert_true(dock._material_list.auto_height, "the palette is as tall as its items (no scroll of its own)")
+	assert_true(dock._shape_list.auto_height)
 
 func test_bottom_panel_layout_puts_palette_beside_tools():
 	dock.set_horizontal_layout(true)
@@ -62,76 +64,90 @@ func test_bottom_panel_layout_puts_palette_beside_tools():
 	add_child_autofree(docked)
 	assert_false(docked._body.vertical, "born side by side")
 
-func test_thumbnail_size_resizes_cards_in_place_and_clamps():
+## sketchy.16: the palettes are item lists like the Materials dock's: no
+## size slider; a pinch or Ctrl+wheel zooms them, within limits.
+func test_palettes_are_item_lists_without_a_size_slider():
+	assert_true(dock._material_list is ItemList, "the material palette is an ItemList")
+	assert_true(dock._shape_list is ItemList, "so is the shape palette")
+	assert_eq(dock.find_children("*", "HSlider", true, false).size(), 0, "no card size slider")
 	dock.refresh_materials()
 	await wait_process_frames(1)
-	var cards := dock._material_grid.get_children()
-	if cards.is_empty():
-		fail_test("fixture: the palette has no cards (default material missing?)")
-		return
-	dock.set_thumbnail_size(96)
-	assert_eq(dock.get_thumbnail_size(), 96)
-	for c in cards:
-		assert_eq((c as Control).custom_minimum_size, Vector2(96, 96), "material card follows the size")
-	for c in dock._shape_palette_grid.get_children():
-		assert_eq((c as Control).custom_minimum_size, Vector2(96, 96), "shape card follows the size")
-	assert_eq(dock._thumb_slider.value, 96.0, "slider mirrors the size")
-	await wait_process_frames(1)
-	assert_gte(dock._material_grid.get_combined_minimum_size().y, 96.0, "the palette is as tall as its cards")
-	dock.set_thumbnail_size(5)
-	assert_eq(dock.get_thumbnail_size(), PBMaterialDock.THUMB_MIN, "clamped to the minimum")
-	dock.set_thumbnail_size(10000)
-	assert_eq(dock.get_thumbnail_size(), PBMaterialDock.THUMB_MAX, "clamped to the maximum")
-	# Rebuilt cards (mode switch) are born at the current size.
-	dock.set_thumbnail_size(48)
-	dock.set_dock_mode(PBMaterialDock.DockMode.SHAPE)
-	dock.set_dock_mode(PBMaterialDock.DockMode.MATERIAL)
-	await wait_process_frames(1)
-	for c in dock._material_grid.get_children():
-		if not c.is_queued_for_deletion():
-			assert_eq((c as Control).custom_minimum_size, Vector2(48, 48), "rebuilt card born at the current size")
+	assert_gt(dock._material_list.item_count, 0, "fixture: the palette has items")
+	assert_eq(dock._material_list.item_count, dock._palette_materials.size(), "an item per material")
+	assert_eq(dock._shape_list.item_count, PBMaterialDock.shape_palette_ids().size(), "an item per shape")
 
-func test_ctrl_wheel_over_the_palette_resizes_cards():
-	dock.set_thumbnail_size(64)
+func test_ctrl_wheel_zooms_the_palette_and_a_plain_wheel_scrolls():
+	var list := dock._material_list
+	list.set_zoom(1.0)
+	var edge := list.icon_edge()
 	var ev := InputEventMouseButton.new()
 	ev.button_index = MOUSE_BUTTON_WHEEL_UP
 	ev.pressed = true
 	# Ctrl on Linux/Windows, Cmd on macOS (is_command_or_control_pressed reads
 	# meta there, so ctrl_pressed alone failed this test on a Mac).
 	ev.command_or_control_autoremap = true
-	dock._on_palette_gui_input(ev)
-	assert_eq(dock.get_thumbnail_size(), 64 + PBMaterialDock.THUMB_STEP, "Ctrl+wheel up grows the cards")
+	list._on_gui_input(ev)
+	assert_gt(list.get_zoom(), 1.0, "Ctrl+wheel up zooms in")
+	assert_gt(list.icon_edge(), edge, "the previews grow")
 	ev.button_index = MOUSE_BUTTON_WHEEL_DOWN
-	dock._on_palette_gui_input(ev)
-	assert_eq(dock.get_thumbnail_size(), 64, "Ctrl+wheel down shrinks them")
+	list._on_gui_input(ev)
+	list._on_gui_input(ev)
+	assert_lt(list.get_zoom(), 1.0, "Ctrl+wheel down zooms out")
+	var zoom := list.get_zoom()
 	ev.command_or_control_autoremap = false
-	dock._on_palette_gui_input(ev)
-	assert_eq(dock.get_thumbnail_size(), 64, "a plain wheel is left to scrolling")
+	list._on_gui_input(ev)
+	assert_eq(list.get_zoom(), zoom, "a plain wheel is left to scrolling")
+	list.set_zoom(100.0)
+	assert_eq(list.get_zoom(), PBPaletteList.ZOOM_MAX, "clamped to the maximum")
+	list.set_zoom(0.0)
+	assert_eq(list.get_zoom(), PBPaletteList.ZOOM_MIN, "clamped to the minimum")
 
-func test_filter_hides_non_matching_cards():
+## The list view: one item a row with small icons (the materials' paths
+## as their text), and each view keeps its own zoom.
+func test_list_view_toggle():
 	dock.refresh_materials()
 	await wait_process_frames(1)
-	var cards: Array = []
-	for c in dock._material_grid.get_children():
-		if not c.is_queued_for_deletion():
-			cards.append(c)
-	if cards.size() < 2:
-		fail_test("fixture: need at least two palette cards, got %d" % cards.size())
+	var list := dock._material_list
+	list.set_zoom(1.5)
+	dock._view_toggle.button_pressed = true
+	assert_true(list.as_list, "the toggle switches the palette to a list")
+	assert_eq(list.max_columns, 1, "one item a row")
+	assert_eq(list.icon_mode, ItemList.ICON_MODE_LEFT, "icons beside the text")
+	assert_eq(list.get_zoom(), 1.0, "the list view has its own zoom")
+	var path_items := 0
+	for i in list.item_count:
+		if list.get_item_text(i).contains("/"):
+			path_items += 1
+	assert_gt(path_items, 0, "materials with a file show their path")
+	dock._view_toggle.button_pressed = false
+	assert_false(list.as_list)
+	assert_eq(list.icon_mode, ItemList.ICON_MODE_TOP, "previews again, names under them")
+	assert_eq(list.get_zoom(), 1.5, "at the grid's zoom")
+	# Shapes mode: the toggle reflects (and drives) the shape palette.
+	dock.set_dock_mode(PBMaterialDock.DockMode.SHAPE)
+	assert_false(dock._view_toggle.button_pressed)
+	dock._view_toggle.button_pressed = true
+	assert_true(dock._shape_list.as_list, "the toggle acts on the palette showing")
+	assert_false(list.as_list, "and only on it")
+
+func test_filter_keeps_items_with_every_word():
+	dock.refresh_materials()
+	await wait_process_frames(1)
+	var all := dock._material_list.item_count
+	if all < 2:
+		fail_test("fixture: need at least two palette items, got %d" % all)
 		return
-	var target: String = str(cards[0].get_meta("pb_card_name")).split(" ")[0]
+	var target: String = str(dock._material_list.get_item_metadata(0)).split(" ")[0]
 	dock._filter_edit.text = target
 	dock._filter_edit.text_changed.emit(target)
-	var shown := 0
-	for c in cards:
-		if c.visible:
-			shown += 1
-			assert_true(str(c.get_meta("pb_card_name")).contains(target.to_lower()), "a shown card matches")
-	assert_gt(shown, 0, "the matching card stays")
-	assert_lt(shown, cards.size(), "non-matching cards hide")
+	assert_gt(dock._material_list.item_count, 0, "the matching item stays")
+	assert_lt(dock._material_list.item_count, all, "non-matching items go")
+	for i in dock._material_list.item_count:
+		assert_true(str(dock._material_list.get_item_metadata(i)).contains(target.to_lower()), "a shown item matches")
+	assert_eq(dock._material_list.item_count, dock._palette_materials.size(), "items and materials stay paired")
 	dock._filter_edit.text = ""
 	dock._filter_edit.text_changed.emit("")
-	for c in cards:
-		assert_true(c.visible, "clearing the filter shows everything")
+	assert_eq(dock._material_list.item_count, all, "clearing the filter shows everything")
 
 func test_mode_row_is_one_exclusive_group_of_icon_only_tabs():
 	var group: ButtonGroup = dock._btn_mode_mat.button_group
@@ -227,28 +243,33 @@ func test_shapes_tab_is_second():
 	assert_eq(dock._mode_row.get_children(), [dock._btn_mode_mat, dock._btn_mode_shape, dock._btn_mode_paint,
 		dock._btn_mode_stamp, dock._btn_mode_sprite, dock._btn_mode_particle])
 
-## Shapes mode shows its shape cards only: the material palette (filter row
-## and cards) belongs to the Material tab.
+## Shapes mode shows its shape palette only: the material palette belongs to
+## the other tabs. The palette bar stays, without add and rescan.
 func test_shapes_mode_hides_the_material_palette():
 	dock.refresh_materials()
 	dock.set_dock_mode(PBMaterialDock.DockMode.SHAPE)
 	await wait_process_frames(1)
 	assert_false(dock._palette_box.visible, "no material palette in Shapes mode")
-	assert_eq(_live_cards().size(), 0, "and no material cards built for it")
-	assert_true(dock._shape_palette_grid.is_visible_in_tree(), "the shape cards show")
+	assert_eq(dock._material_list.item_count, 0, "and no material items built for it")
+	assert_true(dock._shape_list.is_visible_in_tree(), "the shapes show")
+	assert_true(dock._filter_edit.is_visible_in_tree(), "the filter works on them")
+	assert_false(dock._btn_add_material.visible, "no add material")
 	dock.set_dock_mode(PBMaterialDock.DockMode.MATERIAL)
 	await wait_process_frames(1)
 	assert_true(dock._palette_box.visible, "the Material tab has its palette")
-	assert_gt(_live_cards().size(), 0, "with its cards")
+	assert_gt(dock._material_list.item_count, 0, "with its items")
 
-## v0.9.192+sketchy.10: the status line names the shape a card click arms;
-## it kept the previous shape until the mode or placement style changed.
-func test_shape_card_click_updates_the_status_line():
+## v0.9.192+sketchy.10: the status line names the shape a click arms; it
+## kept the previous shape until the mode or placement style changed.
+## sketchy.16: the armed shape is the shape list's selected item.
+func test_shape_click_updates_the_status_line_and_selection():
 	dock.set_dock_mode(PBMaterialDock.DockMode.SHAPE)
 	dock._select_shape(&"cube")
 	assert_true(dock._mode_status.begins_with("Cube"), dock._mode_status)
-	dock._select_shape(&"cylinder")
+	var ids := PBMaterialDock.shape_palette_ids()
+	dock._shape_list.item_chosen.emit(ids.find(&"cylinder"))
 	assert_true(dock._mode_status.begins_with("Cylinder"), "the status follows the click: " + dock._mode_status)
+	assert_eq(dock._shape_list.get_selected_items(), PackedInt32Array([ids.find(&"cylinder")]), "its item is selected")
 
 static func _field_name(r: Range) -> String:
 	if r is SpinBox:
@@ -257,58 +278,46 @@ static func _field_name(r: Range) -> String:
 
 ## Palette cards lost their tooltips when the Sprite tab landed: the text was
 ## built and never assigned.
-func test_every_palette_card_has_a_tooltip_naming_it():
+func test_every_palette_item_has_a_tooltip_naming_it():
 	dock.refresh_materials()
 	await wait_process_frames(1)
-	var cards := _live_cards()
-	assert_gt(cards.size(), 0, "fixture: the palette has cards")
-	for b: Button in cards:
-		assert_false(b.tooltip_text.is_empty(), "%s has a tooltip" % b.get_meta("pb_card_name"))
-		assert_true(b.tooltip_text.contains("Left-click"), "%s: it says what a click does" % b.get_meta("pb_card_name"))
+	assert_gt(dock._material_list.item_count, 0, "fixture: the palette has items")
+	for i in dock._material_list.item_count:
+		var tip := dock._material_list.get_item_tooltip(i)
+		assert_true(tip.begins_with(dock._material_name(dock._palette_materials[i])), "item %d's tooltip names it" % i)
+		assert_true(tip.contains("Left-click"), "item %d: it says what a click does" % i)
 
-## The active paint texture's card is outlined (like the Shapes palette's
-## selected card), not badged with an emoji that hung past its corner.
-func test_active_paint_card_is_outlined_without_a_badge():
+## The active paint texture's item is the list's selected one.
+func test_active_paint_item_is_selected():
 	dock.paint_controller = PBPaintController.new()
 	dock.set_dock_mode(PBMaterialDock.DockMode.PAINT)
 	await wait_process_frames(1)
 	assert_not_null(dock.paint_controller.paint_texture, "fixture: Paint mode picks the first texture")
-	var outlined: Array = []
-	for b: Button in _live_cards():
-		for child in b.get_children():
-			assert_false(child is Label and (child as Label).text in ["🖌", "⎘", "🌲", "✨"], "no emoji badge on a card")
-		if b.has_theme_stylebox_override("normal"):
-			outlined.append(b)
-	assert_eq(outlined.size(), 1, "exactly one card is outlined")
-	if outlined.size() == 1:
-		assert_eq((outlined[0] as Button).icon, dock.paint_controller.paint_texture, "the active brush texture's card")
-		assert_true((outlined[0] as Button).tooltip_text.contains("active paint brush"), "and its tooltip says so")
+	var selected := dock._material_list.get_selected_items()
+	assert_eq(selected.size(), 1, "exactly one item is selected")
+	if selected.size() == 1:
+		assert_eq(dock._material_list.get_item_icon(selected[0]), dock.paint_controller.paint_texture, "the active brush texture's")
+		assert_true(dock._material_list.get_item_tooltip(selected[0]).contains("active paint brush"), "and its tooltip says so")
 
-## The default material's star sits small in its card's top-left corner
-## (as a "★" Label, the fallback font's wide glyph box centred it on the
-## thumbnail).
-func test_default_star_is_a_small_corner_icon():
+## The default material shows in the accent colour (as the Materials dock
+## shows favorites), and its tooltip says so.
+func test_default_material_is_marked():
 	dock.refresh_materials()
 	await wait_process_frames(1)
-	var badges: Array = []
-	for b: Button in _live_cards():
-		var badge := b.get_node_or_null("DefaultBadge")
-		if badge != null:
-			badges.append(badge)
-			assert_true(b.tooltip_text.contains("default material"), "the default card's tooltip says so")
-	assert_eq(badges.size(), 1, "one default card")
-	if badges.size() == 1:
-		var star: TextureRect = badges[0]
-		assert_not_null(star.texture, "drawn from an icon, not a font glyph")
-		assert_lte(star.position.x + star.position.y, 8.0, "in the corner: %s" % star.position)
-		assert_lte(star.size.x, 16.0, "small: %s" % star.size)
+	var marked := 0
+	for i in dock._material_list.item_count:
+		if dock._material_list.get_item_tooltip(i).contains("default material"):
+			marked += 1
+			assert_eq(dock._material_list.get_item_custom_fg_color(i), dock._accent_color(), "in the accent colour")
+	assert_eq(marked, 1, "one default item")
 
-func _live_cards() -> Array:
-	var out: Array = []
-	for c in dock._material_grid.get_children():
-		if c is Button and not c.is_queued_for_deletion():
-			out.append(c)
-	return out
+## Dragging an item carries the material, for the viewport's material drop.
+func test_items_drag_their_material():
+	dock.refresh_materials()
+	await wait_process_frames(1)
+	var data: Variant = dock._material_drag_data(0)
+	assert_true(data is Dictionary and data["type"] == "poibuilder_material")
+	assert_eq(data["material"], dock._palette_materials[0])
 
 ## Every ScrollContainer under `node`, skipping internal children (an
 ## OptionButton's popup list scrolls inside its own window).

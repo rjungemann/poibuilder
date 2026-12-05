@@ -29,7 +29,7 @@ The PoiBuilder menu's [[btn:panel::Overlay Panel]] pins it; [[btn:recover::Reset
 
 ## Where is the PoiBuilder dock? / My Inspector moved to a second column
 
-The PoiBuilder dock (called Material & UV before v0.9.192+sketchy.5) is a normal Godot dock: below the Inspector in a fresh layout, and wherever you last dragged, floated or bottom-paneled it after that. The PoiBuilder menu's [[btn:materials::PoiBuilder Dock]] brings it to the front. It can be as narrow as about 200 px, and Ctrl+wheel over the palette shrinks the cards.
+The PoiBuilder dock (called Material & UV before v0.9.192+sketchy.5) is a normal Godot dock: below the Inspector in a fresh layout, and wherever you last dragged, floated or bottom-paneled it after that. The PoiBuilder menu's [[btn:materials::PoiBuilder Dock]] brings it to the front. It can be as narrow as about 200 px, and Ctrl+wheel over the palette zooms it out.
 
 Versions before v0.9.187 moved the Inspector, Node and Groups docks into a second right-hand column on every load. Current versions never move your docks, but a layout the old version already changed stays as Godot saved it. Drag the Inspector back where you want it, once.
 

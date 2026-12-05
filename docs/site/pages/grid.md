@@ -20,7 +20,7 @@ While any PoiBuilder context is active (mesh selected, creation armed, draw-on-g
 | [[kbd:Shift]]+[[kbd:-]] [[kbd:Shift]]+[[kbd:=]] | Unit ÷2 / ×2 |
 | [[kbd:\\]] | Reset elevation |
 
-The toolbar [[btn:grid]] button opens **Grid Settings** under it (snap, draw on grid, show grid, unit, subdivisions, rotate step, elevation). Changes apply as you make them; click away or press [[kbd:Esc]] to close it, and the grid stays drawn while it is open. The readout shows the current snap step, and the elevation when it is not zero.
+The toolbar [[btn:grid]] button opens **Grid Settings** under it (snap, draw on grid, show grid, unit, subdivisions, rotate step, elevation). Changes apply as you make them; click away or press [[kbd:Esc]] to close it, and the grid stays drawn while it is open. Its float button moves the settings into a small panel over the viewport, which stays open while you work; its close button (or the grid button) puts them back. The readout shows the current snap step, and the elevation when it is not zero.
 
 Object mode can sync engine snap to this grid. Element mode always uses the plugin grid.
 

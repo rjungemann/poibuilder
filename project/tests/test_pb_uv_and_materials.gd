@@ -747,7 +747,7 @@ func test_material_dock_initialization_and_sync():
 	dock.sync_selection()
 
 	assert_not_null(dock.get_default_material(), "Dock can retrieve default material")
-	assert_true(dock._material_grid != null, "Dock has material grid")
+	assert_true(dock._material_list != null, "Dock has the material palette")
 	assert_true(dock._chk_animate_in_editor != null, "Dock has in-editor animation checkbox")
 
 func test_scrolling_texture_material_and_plugin_animation():

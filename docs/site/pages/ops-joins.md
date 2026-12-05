@@ -49,6 +49,14 @@ Selected shared-vertex groups snap to their centroid and become one group. Posit
 Weld vertices to their centroid.
 :::
 
+## Merge by Distance
+
+:::op merge_distance
+Vertices closer together than a distance merge into one.
+:::
+
+Blender's Merge by Distance. In vertex mode it merges the selected vertices, or with none selected the whole mesh: each vertex in turn takes the vertices within the distance onto itself. Faces that collapse to nothing go. A small panel floats over the viewport with the distance (1 mm to start; weld already joins anything within 0.1 mm) and how many vertices went. Change the distance and the merge runs again; it stays one undo step. Close the panel, or carry on working, to keep it.
+
 ## Delete
 
 :::op delete

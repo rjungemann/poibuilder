@@ -3,6 +3,67 @@
 Historical record of development phases, sign-off rounds, and version notes (v0.7.0 through v0.9.105).
 Active project instructions and conventions live in [CLAUDE.md](CLAUDE.md).
 
+## v0.9.192+sketchy.16 — floating panels, Merge by Distance, Auto Smooth's angle, list palettes
+Requests: Grid Settings used to float as a PoiBuilder panel; a Merge by
+Distance next to Weld with a small floating panel for the distance, like
+Blender's; Auto Smooth's angle settable; the dock's grids should work and look
+like Lost Histories' Materials dock, with a list view, and without the tiny
+card size slider.
+- **PBFloatingPanel** (gui/overlays/pb_floating_panel.gd): a small panel over
+  the 3D viewport in the overlay's look (the engine's viewport-info style, a
+  header with the logo, a title and a close button), dragged by its header,
+  kept inside the viewport, opening under the toolbar button that asked for
+  it. Each floating surface has its own; nothing stacks into the overlay.
+- **Grid Settings float**: the popover's title row has a float button that
+  moves its controls into a floating panel, which stays open while you work.
+  Its close button, or the grid button (pressed while they float), puts them
+  back in the popover.
+- **Merge by Distance** (vertex mode, after Weld; `PBMeshOps.merge_by_distance`):
+  the selected vertices, or with none the whole mesh. In vertex order, each
+  vertex not yet merged takes the vertices within the distance onto itself
+  (no chains). Collapsed triangles go, and a merge that would flatten the
+  whole mesh is refused, as Weld's is. The distance starts at 1 mm: weld
+  already joins vertices within 0.1 mm, Blender's default.
+- **Auto Smooth's angle**: 45° to start, as before.
+- **The redo panel** (both): the op runs as one undo step when its button is
+  pressed, and a floating panel holds its setting with a readout (vertices
+  removed, smoothing groups). Changing the setting undoes that step and runs
+  the op again, so it stays one step. It only does that while the step is the
+  newest in the mesh's history: Ctrl+Z, another edit, another mesh or a scene
+  switch closes the panel.
+- **The palettes are item lists** (`PBPaletteList`, gui/docks/pb_palette_list.gd),
+  as in the FileSystem dock and the Materials dock: previews at the editor's
+  thumbnail size with their names under them, or a list (the materials'
+  paths, small icons). Pinch or Ctrl+wheel zooms, the right-click menu over
+  empty space zooms in steps or back to actual size, and each palette
+  (materials, paint, stamp, sprite, particle, shapes) keeps its view and zoom
+  per project. The filter keeps what has each of its words. The card size
+  slider is gone; the filter, list view, add and rescan sit in a bar above
+  the scroll and act on the palette showing. The active brush, stamp, sprite,
+  emitter or shape is the list's selected item; the default material is in
+  the accent colour (the Materials dock's favorites). Drag-and-drop to the
+  viewport carries the material as before (pb_material_card_drag.gd is gone).
+- **Quitting the editor** no longer errors in `_update_editing_context`: the
+  editor calls `_make_visible(false)` after `_exit_tree` freed the toolbar.
+
+Reported, not changed: the doubled orange box around a selected object is
+the engine's selection box under the Mobile renderer (it draws the box twice,
+slightly apart, to thicken it). It shows on any node with PoiBuilder disabled;
+Compatibility draws one line.
+
+Tests: new test_pb_merge_by_distance.gd (a split corner merges back; a
+shorter distance leaves it; only the given vertices; onto the first;
+refuses to flatten; collapsed faces go). test_pb_material_dock_layout.gd:
+the palettes are item lists without a slider, Ctrl+wheel zooms (a plain
+wheel scrolls), the list view (its own zoom, paths, the toggle follows the
+palette showing), the filter's words, the active paint item selected, the
+default marked, items drag their material. Checked in a windowed editor at
+175 %: Grid Settings float and dock back, a control in the panel sets the
+grid; Merge by Distance merges a 0.5 mm split corner at 1 mm, re-runs at
+0.2 mm (undone) and 2 mm (one step on top), Ctrl+Z undoes it and closes the
+panel; Auto Smooth's angle re-runs; a wheel over the palette scrolls the dock.
+Docs: Grid, Interface, Materials, Holes & joins, FAQ.
+
 ## v0.9.192+sketchy.15 — editor startup: cached alpha checks and shape previews
 Measured in Lost Histories (five plugins, headless editor start): PoiBuilder
 spent ~0.85 s compiling its scripts and ~0.4 s in `_enter_tree`, most of it

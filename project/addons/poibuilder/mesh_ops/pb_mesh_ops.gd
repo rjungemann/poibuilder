@@ -604,6 +604,87 @@ static func weld_vertices(mesh_data: PBMeshData, vertex_ids: PackedInt32Array) -
 		"cap_face_ids": PackedInt32Array(), "vertex_groups": mesh_data.shared_vertices.size()}
 	return result
 
+## Merge by Distance (Blender's "Remove Doubles"): every vertex within
+## `distance` of another merges into it. In vertex order, each vertex not yet
+## merged is a target, and the unmerged vertices within `distance` of it move
+## onto it (no chains: a vertex 0.8 d from a merged one stays). `vertex_ids`
+## limits it to those vertices; empty means the whole mesh. "removed" in the
+## result is how many vertices went.
+static func merge_by_distance(mesh_data: PBMeshData, vertex_ids: PackedInt32Array, distance: float) -> Dictionary:
+	if mesh_data == null or mesh_data.shared_vertices.is_empty():
+		return _fail("Merge by distance: no mesh data")
+	var ids := vertex_ids
+	if ids.is_empty():
+		ids = PackedInt32Array(range(mesh_data.shared_vertices.size()))
+	distance = maxf(distance, 0.0)
+	var before := mesh_data.shared_vertices.size()
+
+	# Each vertex's position, bucketed on a grid of `distance` cells so a
+	# target only looks at the 27 cells around it.
+	var cell := maxf(distance, 1e-6)
+	var pos := {}
+	var buckets := {}
+	for vid in ids:
+		if vid < 0 or vid >= mesh_data.shared_vertices.size():
+			return _fail("Merge by distance: vertex id %d out of range" % vid)
+		var sv: PBSharedVertex = mesh_data.shared_vertices[vid]
+		if sv == null or sv.indices.is_empty():
+			continue
+		var p: Vector3 = mesh_data.positions[sv.indices[0]]
+		pos[vid] = p
+		var key := Vector3i((p / cell).floor())
+		if not buckets.has(key):
+			buckets[key] = []
+		buckets[key].append(vid)
+
+	var moved := {}  # position index -> its target's position
+	var merged := {}
+	var removed := 0
+	for vid in ids:
+		if merged.has(vid) or not pos.has(vid):
+			continue
+		var target: Vector3 = pos[vid]
+		var key := Vector3i((target / cell).floor())
+		for dx in range(-1, 2):
+			for dy in range(-1, 2):
+				for dz in range(-1, 2):
+					for other in buckets.get(key + Vector3i(dx, dy, dz), []):
+						if other == vid or merged.has(other):
+							continue
+						if (pos[other] as Vector3).distance_to(target) <= distance:
+							merged[other] = true
+							removed += 1
+							for idx in (mesh_data.shared_vertices[other] as PBSharedVertex).indices:
+								moved[idx] = target
+		merged[vid] = true
+	if removed == 0:
+		return {"ok": true, "removed": 0, "new_face_ids": PackedInt32Array(),
+			"cap_face_ids": PackedInt32Array(), "vertex_groups": before}
+
+	# Like weld: a merge that flattens every triangle leaves no surface.
+	var survives := false
+	for face in mesh_data.faces:
+		var idxs := face.get_indexes()
+		for t in range(0, idxs.size() - 2, 3):
+			var c := PackedVector3Array()
+			for k in 3:
+				c.append(moved.get(idxs[t + k], mesh_data.positions[idxs[t + k]]))
+			if not _is_zero_area(c[0], c[1], c[2]):
+				survives = true
+				break
+		if survives:
+			break
+	if not survives:
+		return _fail("Merge by distance: that would flatten the whole mesh")
+	for idx in moved:
+		mesh_data.positions[idx] = moved[idx]
+	_rebuild_welds(mesh_data)
+	if not _drop_degenerate_triangles(mesh_data).is_empty():
+		_rebuild_topology(mesh_data)
+	return {"ok": true, "removed": before - mesh_data.shared_vertices.size(),
+		"new_face_ids": PackedInt32Array(), "cap_face_ids": PackedInt32Array(),
+		"vertex_groups": mesh_data.shared_vertices.size()}
+
 # ==============================================================================
 # Edge operations
 # ==============================================================================

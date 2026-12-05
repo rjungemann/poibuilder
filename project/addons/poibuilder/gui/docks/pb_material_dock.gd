@@ -10,9 +10,12 @@
 ## Size (user feedback: "too wide, takes too much room"): nothing in the dock
 ## may set a hard minimum width. The mode row is icons only (the tooltip names
 ## the mode), button captions clip with an ellipsis (the tooltip has the full
-## text), and the card size (slider or Ctrl+wheel) and the filter let the
-## palette take as much or as little room as the user wants. Below the mode
-## row, the palette and the tools scroll together in ONE scroll.
+## text), and the palettes zoom (pinch or Ctrl+wheel) and filter, so they take
+## as much or as little room as the user wants. Below the mode row and the
+## palette bar, the palette and the tools scroll together in ONE scroll.
+##
+## The palettes (sketchy.16) are PBPaletteLists: native item lists like the
+## FileSystem dock's and Lost Histories' Materials dock, with a list view.
 ## test_pb_material_dock_layout.gd holds the size budget.
 ##
 ## Modes:
@@ -35,12 +38,6 @@ enum DockMode { MATERIAL, PAINT, STAMP, SPRITE, SHAPE, PARTICLE }
 const DEFAULT_MATERIAL_PATH := "res://addons/poibuilder/materials/pb_default_material.tres"
 const SETTING_DEFAULT_MATERIAL := "poibuilder/materials/default_material_path"
 
-## Palette card edge (px, before editor scale), adjustable like the
-## FileSystem dock's thumbnails. Persisted per project.
-const THUMB_MIN := 32
-const THUMB_MAX := 160
-const THUMB_DEFAULT := 64
-const THUMB_STEP := 8
 ## Per-project editor metadata section (EditorSettings.set_project_metadata —
 ## the same store the engine's own docks keep their per-project state in).
 const META_SECTION := "poibuilder_dock"
@@ -84,9 +81,9 @@ var _btn_mode_sprite: Button
 var _btn_mode_shape: Button
 var _btn_mode_particle: Button
 var _mode_row: HFlowContainer
-## The material palette: its filter row and cards. Hidden in Shapes mode,
-## whose shape cards are the palette there (new shapes take the default
-## material; the Material tab assigns others).
+## The material palette. Hidden in Shapes mode, whose shape list is the
+## palette there (new shapes take the default material; the Material tab
+## assigns others).
 var _palette_box: VBoxContainer
 # UI Nodes - Layout
 ## The one scroll below the mode row: the palette and the tools scroll together.
@@ -94,11 +91,18 @@ var _body_scroll: ScrollContainer
 ## Palette above / tools below (vertical), or side by side in the bottom panel.
 var _body: BoxContainer
 var _filter_edit: LineEdit
-var _thumb_slider: HSlider
-var _thumb_size: int = THUMB_DEFAULT
+## The palette bar's list-view toggle (for the palette showing).
+var _view_toggle: Button
+var _btn_add_material: Button
+var _btn_rescan: Button
 var _horizontal_layout: bool = false
 # UI Nodes - Materials Section
-var _material_grid: HFlowContainer
+## The material palette (every mode but Shapes, each seeing its own set), and
+## the material each of its items stands for.
+var _material_list: PBPaletteList
+var _palette_materials: Array[Material] = []
+## Flat-colour materials' swatches (they have no texture to show).
+var _swatches: Dictionary = {}
 ## The bottom line: what the active mode uses (the brush, the stamp, the armed
 ## shape, the emitter and the map budget) over the selection. Each mode's
 ## section had its own label for the first part.
@@ -128,9 +132,8 @@ var _active_sprite_label: Label
 
 
 # Shape Tool Controls
-var _shape_palette_grid: HFlowContainer
+var _shape_list: PBPaletteList
 var _opt_placement_style: OptionButton
-var _shape_card_buttons: Dictionary = {}  # StringName shape_id -> Button
 var _selected_shape_id: StringName = &"cube"
 static var _shape_preview_cache: Dictionary = {}  # StringName shape_id -> ImageTexture
 
@@ -197,8 +200,8 @@ func _init() -> void:
 	_load_default_material_setting()
 
 func _ready() -> void:
-	_thumb_size = clampi(int(_load_meta("thumb_size", THUMB_DEFAULT)), THUMB_MIN, THUMB_MAX)
 	_build_ui()
+	_view_toggle.set_pressed_no_signal(_active_palette().as_list)
 	refresh_materials()
 	sync_selection()
 	_ensure_shape_previews.call_deferred()
@@ -419,6 +422,48 @@ func _build_ui() -> void:
 	root_vbox.add_child(mode_row)
 	root_vbox.add_child(HSeparator.new())
 
+	# 2. The palette bar: filter, list view, add, rescan. It stays above the
+	# scroll (as the Materials dock's does) and acts on the palette showing.
+	var mat_header := HBoxContainer.new()
+	mat_header.name = "PaletteHeader"
+	_filter_edit = LineEdit.new()
+	_filter_edit.name = "PaletteFilter"
+	_filter_edit.placeholder_text = "Filter"
+	_filter_edit.clear_button_enabled = true
+	_filter_edit.right_icon = _editor_icon(["Search"])
+	_filter_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_filter_edit.custom_minimum_size = Vector2(40, 0)
+	_filter_edit.tooltip_text = "Show only what has each of these words in its name"
+	_filter_edit.text_changed.connect(func(_t: String): _apply_palette_filter())
+	mat_header.add_child(_filter_edit)
+
+	_view_toggle = _icon_toggle("ListView", ["FileList"], "List", "Show the palette as a list")
+	_view_toggle.theme_type_variation = &"FlatButton"
+	_view_toggle.focus_mode = Control.FOCUS_NONE
+	_view_toggle.toggled.connect(func(on: bool): _active_palette().set_as_list(on))
+	mat_header.add_child(_view_toggle)
+
+	_btn_add_material = Button.new()
+	_btn_add_material.name = "AddMaterialButton"
+	_btn_add_material.flat = true
+	_btn_add_material.icon = _editor_icon(["Add"])
+	if _btn_add_material.icon == null:
+		_btn_add_material.text = "+"
+	_btn_add_material.tooltip_text = "Add material or texture from project..."
+	_btn_add_material.pressed.connect(_on_add_material_pressed)
+	mat_header.add_child(_btn_add_material)
+
+	_btn_rescan = Button.new()
+	_btn_rescan.name = "RescanButton"
+	_btn_rescan.flat = true
+	_btn_rescan.icon = _editor_icon(["Reload"])
+	if _btn_rescan.icon == null:
+		_btn_rescan.text = "↺"
+	_btn_rescan.tooltip_text = "Scan project for materials and textures"
+	_btn_rescan.pressed.connect(refresh_materials)
+	mat_header.add_child(_btn_rescan)
+	root_vbox.add_child(mat_header)
+
 	# Everything below the mode row scrolls in ONE scroll (user feedback: the
 	# material grid and the tools, with the shape palette, each scrolling on
 	# their own was "split in a weird way"). The body stacks the palette above
@@ -441,59 +486,17 @@ func _build_ui() -> void:
 	_body.add_child(palette_box)
 	_palette_box = palette_box
 
-	# 2. Palette header: filter, card size, add, rescan — one row (the
-	# "Palette" title row above it said what the cards already show).
-	var mat_header := HBoxContainer.new()
-	mat_header.name = "PaletteHeader"
-	_filter_edit = LineEdit.new()
-	_filter_edit.name = "PaletteFilter"
-	_filter_edit.placeholder_text = "Filter"
-	_filter_edit.clear_button_enabled = true
-	_filter_edit.right_icon = _editor_icon(["Search"])
-	_filter_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_filter_edit.custom_minimum_size = Vector2(40, 0)
-	_filter_edit.tooltip_text = "Show only palette cards whose name contains this text"
-	_filter_edit.text_changed.connect(func(_t: String): _apply_palette_filter())
-	mat_header.add_child(_filter_edit)
-	_thumb_slider = HSlider.new()
-	_thumb_slider.name = "ThumbnailSize"
-	_thumb_slider.min_value = THUMB_MIN
-	_thumb_slider.max_value = THUMB_MAX
-	_thumb_slider.step = THUMB_STEP
-	_thumb_slider.value = _thumb_size
-	_thumb_slider.custom_minimum_size = Vector2(48, 0)
-	_thumb_slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_thumb_slider.tooltip_text = "Card size (Ctrl+wheel over the palette)"
-	_thumb_slider.value_changed.connect(func(v: float): set_thumbnail_size(int(v)))
-	mat_header.add_child(_thumb_slider)
-
-	var btn_add := Button.new()
-	btn_add.name = "AddMaterialButton"
-	btn_add.flat = true
-	btn_add.icon = _editor_icon(["Add"])
-	if btn_add.icon == null:
-		btn_add.text = "+"
-	btn_add.tooltip_text = "Add material or texture from project..."
-	btn_add.pressed.connect(_on_add_material_pressed)
-	mat_header.add_child(btn_add)
-
-	var btn_refresh := Button.new()
-	btn_refresh.name = "RescanButton"
-	btn_refresh.flat = true
-	btn_refresh.icon = _editor_icon(["Reload"])
-	if btn_refresh.icon == null:
-		btn_refresh.text = "↺"
-	btn_refresh.tooltip_text = "Scan project for materials and textures"
-	btn_refresh.pressed.connect(refresh_materials)
-	mat_header.add_child(btn_refresh)
-	palette_box.add_child(mat_header)
-
-	# Material Cards — as tall as its cards; the body scroll scrolls it.
-	_material_grid = HFlowContainer.new()
-	_material_grid.name = "PaletteGrid"
-	_material_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_material_grid.gui_input.connect(_on_palette_gui_input)
-	palette_box.add_child(_material_grid)
+	# The material palette — as tall as its items; the body scroll scrolls it.
+	_material_list = PBPaletteList.new()
+	_material_list.name = "PaletteList"
+	_material_list.set_key("materials")
+	_material_list.item_chosen.connect(_on_material_item_chosen)
+	_material_list.item_context_requested.connect(func(i: int, at: Vector2):
+		if i >= 0 and i < _palette_materials.size():
+			_show_context_menu(_palette_materials[i], at))
+	_material_list.drag_provider = _material_drag_data
+	_material_list.view_changed.connect(_on_palette_view_changed)
+	palette_box.add_child(_material_list)
 
 	var tools_vbox := VBoxContainer.new()
 	tools_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -838,7 +841,7 @@ func _build_ui() -> void:
 	_active_sprite_drop_box.dock = self
 	_active_sprite_drop_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_active_sprite_drop_box.custom_minimum_size = Vector2(0, 52) * ed_scale
-	_active_sprite_drop_box.tooltip_text = "The active sprite. Drop an image here from the FileSystem dock, or click a palette card."
+	_active_sprite_drop_box.tooltip_text = "The active sprite. Drop an image here from the FileSystem dock, or click a palette item."
 	var db_style := StyleBoxFlat.new()
 	db_style.bg_color = Color(0.12, 0.15, 0.20, 0.95)
 	db_style.set_corner_radius_all(roundi(6 * ed_scale))
@@ -864,7 +867,7 @@ func _build_ui() -> void:
 
 	# The editor's own text size (it was a fixed 12 px, tiny at 175 %).
 	_active_sprite_label = Label.new()
-	_active_sprite_label.text = "Drop an image or click a card"
+	_active_sprite_label.text = "Drop an image or click a palette item"
 	_active_sprite_label.add_theme_color_override("font_color", Color(1.0, 0.88, 0.2))
 	_active_sprite_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_active_sprite_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -882,13 +885,16 @@ func _build_ui() -> void:
 	_shape_tool_section.visible = false
 	tools_vbox.add_child(_shape_tool_section)
 
-	# As tall as its cards, like the material palette (no scroll of its own).
-	_shape_palette_grid = HFlowContainer.new()
-	_shape_palette_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_shape_palette_grid.add_theme_constant_override("h_separation", 4)
-	_shape_palette_grid.add_theme_constant_override("v_separation", 4)
-	_shape_palette_grid.gui_input.connect(_on_palette_gui_input)
-	_shape_tool_section.add_child(_shape_palette_grid)
+	# As tall as its items, like the material palette (no scroll of its own).
+	_shape_list = PBPaletteList.new()
+	_shape_list.name = "ShapeList"
+	_shape_list.set_key("shapes")
+	_shape_list.item_chosen.connect(func(i: int):
+		var ids := _filtered_shape_ids()
+		if i >= 0 and i < ids.size():
+			_select_shape(ids[i]))
+	_shape_list.view_changed.connect(_on_palette_view_changed)
+	_shape_tool_section.add_child(_shape_list)
 	_populate_shape_palette()
 
 	# How the base is drawn — the same value as Editor Settings >
@@ -966,6 +972,9 @@ func _set_dock_mode(new_mode: DockMode) -> void:
 	_sprite_tool_section.visible = (dock_mode == DockMode.SPRITE)
 	_shape_tool_section.visible = (dock_mode == DockMode.SHAPE)
 	_palette_box.visible = dock_mode != DockMode.SHAPE
+	_btn_add_material.visible = dock_mode != DockMode.SHAPE
+	_btn_rescan.visible = dock_mode != DockMode.SHAPE
+	_view_toggle.set_pressed_no_signal(_active_palette().as_list)
 	_particle_tool_section.visible = (dock_mode == DockMode.PARTICLE)
 
 	if paint_controller != null:
@@ -1007,19 +1016,19 @@ func _update_tool_labels() -> void:
 			elif paint_controller.paint_texture != null:
 				_mode_status = "Brush · %s · layer %d" % [_file_name(paint_controller.paint_texture), paint_controller.active_layer_idx]
 			else:
-				_mode_status = "Pick a palette card to paint with"
+				_mode_status = "Pick a palette item to paint with"
 		DockMode.STAMP:
 			if paint_controller != null and paint_controller.stamp_texture != null:
 				_mode_status = "Stamp · %s · %.2f m wide, %d°" % [_file_name(paint_controller.stamp_texture),
 					paint_controller.stamp_scale, int(paint_controller.stamp_rotation)]
 			else:
-				_mode_status = "Pick a palette card to stamp"
+				_mode_status = "Pick a palette item to stamp"
 		DockMode.SPRITE:
 			if sprite_placer != null and sprite_placer.last_texture != null:
 				var tex := sprite_placer.last_texture
 				_mode_status = "Sprite · %s (%dx%d)" % [_file_name(tex), tex.get_width(), tex.get_height()]
 			else:
-				_mode_status = "Pick a palette card or drop an image"
+				_mode_status = "Pick a palette item or drop an image"
 		DockMode.SHAPE:
 			var edge := _opt_placement_style != null \
 				and _opt_placement_style.get_selected_id() == PBShapeCreator.PlacementStyle.EDGE
@@ -1042,7 +1051,7 @@ func _update_tool_labels() -> void:
 			if _active_sprite_icon != null:
 				_active_sprite_icon.texture = tex
 		else:
-			_active_sprite_label.text = "Drop an image or click a card"
+			_active_sprite_label.text = "Drop an image or click a palette item"
 	_refresh_status_line()
 
 static func _file_name(tex: Texture2D) -> String:
@@ -1094,7 +1103,7 @@ func _refresh_shape_hint() -> void:
 	var how := "• Click a start point, then click the end of the first edge — any angle; it sets the shape's rotation. Pull out the depth and click (Shift: square), then the height and click.\n" if edge \
 		else "• Drag on any surface to draw the shape's base, move to set its height, click to confirm.\n"
 	_set_mode_help(_btn_mode_shape, "Placement (always armed with the selected shape):\n" + how \
-		+ "• The selected shape stays armed — keep placing, or pick another card to switch.\n" \
+		+ "• The selected shape stays armed — keep placing, or pick another shape to switch.\n" \
 		+ "• Esc cancels the current placement. Click the Material tab to leave shape mode.")
 	_update_tool_labels()
 
@@ -1106,36 +1115,28 @@ static func shape_palette_ids() -> Array[StringName]:
 		out.append(id)
 	return out
 
+## The palette ids the filter keeps, in palette order (the shape list's items).
+func _filtered_shape_ids() -> Array[StringName]:
+	var out: Array[StringName] = []
+	for shape_id in shape_palette_ids():
+		if _palette_filter_matches(String(shape_id).capitalize()):
+			out.append(shape_id)
+	return out
+
 func _populate_shape_palette() -> void:
-	for child in _shape_palette_grid.get_children():
-		child.queue_free()
-	_shape_card_buttons.clear()
-	var ids := shape_palette_ids()
-	var idx := 0
-	for shape_id in ids:
-		var color := _shape_palette_color(idx, ids.size())
-		idx += 1
-		var card := Button.new()
-		card.name = "Shape_%s" % String(shape_id).capitalize()
-		card.custom_minimum_size = Vector2(_thumb_size, _thumb_size)
-		card.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		card.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		card.clip_text = true
-		card.text = String(shape_id).capitalize()
-		card.tooltip_text = "%s — select, then drag on any surface to create" % String(shape_id).capitalize()
+	if _shape_list == null:
+		return
+	_shape_list.clear()
+	for shape_id in _filtered_shape_ids():
+		var label := String(shape_id).capitalize()
 		var preview: Texture2D = _shape_preview_cache.get(shape_id)
-		if preview != null:
-			card.icon = preview
-			card.expand_icon = true
-			card.text = ""
-		card.pressed.connect(func(): _select_shape(shape_id))
-		_shape_palette_grid.add_child(card)
-		_shape_card_buttons[shape_id] = card
+		var index := _shape_list.add_item(label, preview if preview != null else _editor_icon(["MeshInstance3D"]))
+		_shape_list.set_item_metadata(index, shape_id)
+		_shape_list.set_item_tooltip(index, "%s\nSelect, then drag on any surface to create" % label)
 	_sync_shape_palette_selection()
 
 ## Each shape gets its OWN bright, high-saturation color (golden-angle hue
-## walk) so cards are distinguishable at a glance — the same color is used
-## for the preview silhouette and the selected-card border.
+## walk) so their previews are distinguishable at a glance.
 static func _shape_palette_color(idx: int, count: int) -> Color:
 	var hue := fmod(float(idx) * 0.618, 1.0)
 	return Color.from_hsv(hue, 0.85, 1.0)
@@ -1147,29 +1148,14 @@ func _select_shape(shape_id: StringName) -> void:
 	if plugin != null and plugin.has_method("_on_shape_palette_selected"):
 		plugin._on_shape_palette_selected(shape_id)
 
+## Selects the armed shape's item (the list's own highlight marks it).
 func _sync_shape_palette_selection() -> void:
-	var ids := shape_palette_ids()
-	var idx := 0
-	for shape_id in ids:
-		var color := _shape_palette_color(idx, ids.size())
-		idx += 1
-		var card: Button = _shape_card_buttons.get(shape_id)
-		if card == null:
-			continue
-		if shape_id == _selected_shape_id:
-			var sel_style := StyleBoxFlat.new()
-			sel_style.set_corner_radius_all(roundi(6 * PBIcons.editor_scale()))
-			sel_style.set_border_width_all(roundi(2 * PBIcons.editor_scale()))
-			sel_style.border_color = color
-			sel_style.bg_color = Color(color.r, color.g, color.b, 0.25)
-			card.add_theme_stylebox_override("normal", sel_style)
-			var hover_style := sel_style.duplicate()
-			hover_style.bg_color = Color(color.r, color.g, color.b, 0.4)
-			card.add_theme_stylebox_override("hover", hover_style)
-		else:
-			if card.has_theme_stylebox_override("normal"):
-				card.remove_theme_stylebox_override("normal")
-				card.remove_theme_stylebox_override("hover")
+	if _shape_list == null:
+		return
+	_shape_list.deselect_all()
+	for i in _shape_list.item_count:
+		if _shape_list.get_item_metadata(i) == _selected_shape_id:
+			_shape_list.select(i)
 
 ## Kick off one-time preview rendering (editor session cache, shared across
 ## dock instances). Called deferred from _build_ui; harmless headless.
@@ -1231,8 +1217,7 @@ func _save_shape_preview(shape_id: StringName, img: Image) -> void:
 	img.save_png(dir.path_join("%s.png" % shape_id))
 
 ## Renders each palette shape once into a small SubViewport as a flat
-## silhouette in the card's unique bright color (transparent background, so
-## the card style shows through).
+## silhouette in the shape's own bright color (transparent background).
 func _render_shape_previews(shape_ids: Array[StringName]) -> void:
 	var vp := SubViewport.new()
 	vp.size = Vector2i(96, 96)
@@ -1253,8 +1238,8 @@ func _render_shape_previews(shape_ids: Array[StringName]) -> void:
 
 	var ids := shape_palette_ids()
 	for shape_id in shape_ids:
-		# Color index must match the card's index in the FULL palette order,
-		# not the missing-subset order, or previews and card borders drift.
+		# Color index must match the shape's index in the FULL palette order,
+		# not the missing-subset order, or the previews' colors drift.
 		var color := _shape_palette_color(ids.find(shape_id), ids.size())
 		var data: PBMeshData = PBShapeFactory.create_shape(shape_id, Vector3.ONE)
 		if data == null:
@@ -1291,13 +1276,12 @@ func _render_shape_previews(shape_ids: Array[StringName]) -> void:
 	_apply_shape_previews()
 
 func _apply_shape_previews() -> void:
-	for shape_id in _shape_card_buttons:
-		var card: Button = _shape_card_buttons[shape_id]
-		var preview: Texture2D = _shape_preview_cache.get(shape_id)
-		if card != null and preview != null:
-			card.icon = preview
-			card.expand_icon = true
-			card.text = ""
+	if _shape_list == null:
+		return
+	for i in _shape_list.item_count:
+		var preview: Texture2D = _shape_preview_cache.get(_shape_list.get_item_metadata(i))
+		if preview != null:
+			_shape_list.set_item_icon(i, preview)
 
 func _select_paint_material(mat: Material) -> void:
 	if mat == null or paint_controller == null:
@@ -1666,10 +1650,10 @@ func _may_be_material(path: String) -> bool:
 	return type.is_empty() or ClassDB.is_parent_class(type, &"Material")
 
 func _rebuild_material_grid() -> void:
-	if _material_grid == null:
+	if _material_list == null:
 		return
-	for c in _material_grid.get_children():
-		c.queue_free()
+	_material_list.clear()
+	_palette_materials.clear()
 	if dock_mode == DockMode.SHAPE:
 		return  # the material palette is hidden there
 
@@ -1702,25 +1686,37 @@ func _rebuild_material_grid() -> void:
 			if mat.has_meta("source_texture_path") \
 					and PBAssetCatalog.classify_path(mat.get_meta("source_texture_path")) != "texture":
 				continue
-		var card := _create_material_card(mat)
-		_material_grid.add_child(card)
-	_apply_palette_filter()
+		var mat_name := _material_name(mat)
+		var path := _get_material_or_texture_path(mat)
+		if not _palette_filter_matches(mat_name + " " + path):
+			continue
+		_add_material_item(mat, mat_name, path)
 
-func _create_material_card(mat: Material) -> Control:
-	var btn := Button.new()
-	btn.custom_minimum_size = Vector2(_thumb_size, _thumb_size)
-	btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	btn.clip_text = true
-
+func _material_name(mat: Material) -> String:
 	var mat_name := mat.resource_name
 	if mat_name.is_empty():
 		mat_name = mat.resource_path.get_file().get_basename()
 	if mat_name.is_empty():
 		mat_name = "Material"
+	return mat_name
 
-	btn.set_meta("pb_card_name", mat_name.to_lower() + " " + _get_material_or_texture_path(mat).get_file().to_lower())
+## One palette item: the material's texture (or a swatch of its colour), its
+## name (its path in list view), what a click does, and whether it is the
+## default material (the editor's accent colour, as the Materials dock shows
+## favorites) or what the active tool uses (selected).
+func _add_material_item(mat: Material, mat_name: String, path: String) -> void:
+	var tex := _extract_texture(mat)
+	var icon: Texture2D = tex if tex != null else _swatch(mat)
+	var text := mat_name
+	if _material_list.as_list and not path.is_empty():
+		text = path.trim_prefix("res://")
+	var index := _material_list.add_item(text, icon)
+	_palette_materials.append(mat)
+	_material_list.set_item_metadata(index, mat_name.to_lower() + " " + path.get_file().to_lower())
+
 	var tooltip := mat_name
+	if not path.is_empty():
+		tooltip += "\n" + path
 	match dock_mode:
 		DockMode.MATERIAL:
 			tooltip += "\nLeft-click: Apply to selected face(s)\nRight-click: Set as default"
@@ -1733,106 +1729,70 @@ func _create_material_card(mat: Material) -> Control:
 		DockMode.PARTICLE:
 			tooltip += "\nLeft-click: Select as the emitter texture"
 
-	var tex := _extract_texture(mat)
-	if tex != null:
-		btn.icon = tex
-		btn.expand_icon = true
-	elif mat is StandardMaterial3D:
-		btn.text = mat_name
-		btn.modulate = mat.albedo_color
-	else:
-		btn.text = mat_name
-
-	# Left-click routing based on active dock mode
-	btn.pressed.connect(func():
-		match dock_mode:
-			DockMode.MATERIAL:
-				_apply_material_to_selection(mat)
-			DockMode.PAINT:
-				_select_paint_material(mat)
-			DockMode.STAMP:
-				_select_stamp_material(mat)
-			DockMode.SPRITE:
-				_select_sprite_material(mat)
-			DockMode.PARTICLE:
-				_select_particle_material(mat)
-	)
-	# Right-click -> Context Menu
-	btn.gui_input.connect(func(event: InputEvent):
-		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
-			_show_context_menu(mat, btn.get_global_mouse_position())
-	)
-
-	# Drag & Drop source
-	btn.set_script(preload("res://addons/poibuilder/gui/docks/pb_material_card_drag.gd"))
-	btn.set("material_resource", mat)
-
-	# Default indicator badge
-	var is_default := false
 	var def_path := _default_material_path
-	var card_path := _get_material_or_texture_path(mat)
-	if not def_path.is_empty() and not card_path.is_empty() and card_path == def_path:
-		is_default = true
-	elif mat == get_default_material():
-		is_default = true
-	if is_default:
-		# A small star icon pinned to the card's top-left corner. It was a "★"
-		# Label: the editor font has no star, and the fallback font's wide
-		# glyph box drew it over the middle of the thumbnail.
-		var ed_scale := PBIcons.editor_scale()
-		var badge := TextureRect.new()
-		badge.name = "DefaultBadge"
-		badge.texture = PBIcons.load_icon("icon_default_star.svg")
-		badge.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		badge.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		badge.position = Vector2(3, 3) * ed_scale
-		badge.size = Vector2(13, 13) * ed_scale
-		btn.add_child(badge)
+	if (not def_path.is_empty() and not path.is_empty() and path == def_path) or mat == get_default_material():
+		_material_list.set_item_custom_fg_color(index, _accent_color())
 		tooltip += "\nThe default material for new shapes"
-	# Active selection badge for Paint / Stamp / Sprite
-	var is_active_paint := (dock_mode == DockMode.PAINT and paint_controller != null and tex != null and paint_controller.paint_texture == tex)
-	var is_active_stamp := (dock_mode == DockMode.STAMP and paint_controller != null and tex != null and paint_controller.stamp_texture == tex)
-	var is_active_sprite := (dock_mode == DockMode.SPRITE and sprite_placer != null and tex != null and sprite_placer.last_texture == tex)
-	var is_active_particle := (dock_mode == DockMode.PARTICLE and particle_placer != null and tex != null and particle_placer.last_texture == tex)
-	# The card the active tool uses is outlined like the Shapes palette's
-	# selected card. It used to carry an emoji badge pinned by fixed offsets,
-	# which at 175 % hung past the card's edge and read as a stray icon.
+
 	var active_role := ""
-	if is_active_paint:
-		active_role = "The active paint brush texture"
-	elif is_active_stamp:
-		active_role = "The active stamp texture"
-	elif is_active_sprite:
-		active_role = "The active sprite"
-	elif is_active_particle:
-		active_role = "The active emitter texture"
+	if tex != null:
+		if dock_mode == DockMode.PAINT and paint_controller != null and paint_controller.paint_texture == tex:
+			active_role = "The active paint brush texture"
+		elif dock_mode == DockMode.STAMP and paint_controller != null and paint_controller.stamp_texture == tex:
+			active_role = "The active stamp texture"
+		elif dock_mode == DockMode.SPRITE and sprite_placer != null and sprite_placer.last_texture == tex:
+			active_role = "The active sprite"
+		elif dock_mode == DockMode.PARTICLE and particle_placer != null and particle_placer.last_texture == tex:
+			active_role = "The active emitter texture"
 	if not active_role.is_empty():
 		tooltip += "\n" + active_role
-		_outline_active_card(btn)
-	# (The tooltip was built but never assigned since the Sprite tab landed.)
-	btn.tooltip_text = tooltip
-	return btn
+		_material_list.select(index)
+	_material_list.set_item_tooltip(index, tooltip)
 
-## Outlines a palette card in the editor's accent colour, the way the Shapes
-## palette marks its selected card, keeping the theme's padding so the
-## thumbnail stays the size of its neighbours'.
-func _outline_active_card(card: Button) -> void:
+## A flat-colour material's palette icon: a square of its albedo colour.
+func _swatch(mat: Material) -> Texture2D:
+	var color := Color(0.5, 0.5, 0.5)
+	if mat is BaseMaterial3D:
+		color = (mat as BaseMaterial3D).albedo_color
+	if not _swatches.has(color):
+		var img := Image.create(8, 8, false, Image.FORMAT_RGBA8)
+		img.fill(color)
+		_swatches[color] = ImageTexture.create_from_image(img)
+	return _swatches[color]
+
+func _accent_color() -> Color:
 	var theme := EditorInterface.get_editor_theme() if Engine.is_editor_hint() else null
-	var accent := theme.get_color("accent_color", "Editor") if theme != null else Color(0.44, 0.73, 0.98)
-	var style := StyleBoxFlat.new()
-	style.set_corner_radius_all(roundi(4 * PBIcons.editor_scale()))
-	style.set_border_width_all(roundi(2 * PBIcons.editor_scale()))
-	style.border_color = accent
-	style.bg_color = Color(accent.r, accent.g, accent.b, 0.25)
-	if theme != null:
-		var base := theme.get_stylebox("normal", "Button")
-		for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
-			style.set_content_margin(side, base.get_content_margin(side))
-	card.add_theme_stylebox_override("normal", style)
-	var hover := style.duplicate() as StyleBoxFlat
-	hover.bg_color.a = 0.4
-	card.add_theme_stylebox_override("hover", hover)
+	return theme.get_color("accent_color", "Editor") if theme != null else Color(0.44, 0.73, 0.98)
+
+## A left click on a material item does what the active mode does with it.
+func _on_material_item_chosen(index: int) -> void:
+	if index < 0 or index >= _palette_materials.size():
+		return
+	var mat := _palette_materials[index]
+	match dock_mode:
+		DockMode.MATERIAL:
+			_apply_material_to_selection(mat)
+		DockMode.PAINT:
+			_select_paint_material(mat)
+		DockMode.STAMP:
+			_select_stamp_material(mat)
+		DockMode.SPRITE:
+			_select_sprite_material(mat)
+		DockMode.PARTICLE:
+			_select_particle_material(mat)
+
+## What dragging a material item carries (the 3D viewport's material drop
+## takes it; its file path lets the Inspector take it too).
+func _material_drag_data(index: int) -> Variant:
+	if index < 0 or index >= _palette_materials.size():
+		return null
+	var mat := _palette_materials[index]
+	var path := mat.resource_path
+	return {
+		"type": "poibuilder_material",
+		"material": mat,
+		"files": PackedStringArray([path]) if not path.is_empty() else PackedStringArray()
+	}
 
 func _show_context_menu(mat: Material, pos: Vector2) -> void:
 	_context_material = mat
@@ -2326,7 +2286,7 @@ func _save_meta(key: String, value: Variant) -> void:
 ## shrink). A clipped control only gets its (tiny) minimum in a row unless it
 ## expands, so multi-character buttons in rows are set to share the row;
 ## one-glyph buttons (+, -, rotate arrows) and grid labels keep their size.
-## Palette cards are sized explicitly and skipped.
+## The palette lists lay themselves out and are skipped.
 func _make_shrinkable(root: Node) -> void:
 	for child in root.get_children():
 		var in_row := root is HBoxContainer
@@ -2354,7 +2314,7 @@ func _make_shrinkable(root: Node) -> void:
 			if l.autowrap_mode == TextServer.AUTOWRAP_OFF and sizes_itself:
 				l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 				l.clip_text = true
-		if child != _shape_palette_grid:
+		if not (child is PBPaletteList):
 			_make_shrinkable(child)
 
 ## Side-by-side layout (the bottom panel): palette left, tools right.
@@ -2363,49 +2323,28 @@ func set_horizontal_layout(horizontal: bool) -> void:
 	if _body != null:
 		_body.vertical = not horizontal
 
-## Palette card edge in px; resizes the material and shape cards in place.
-func set_thumbnail_size(px: int) -> void:
-	px = clampi(snappedi(px, THUMB_STEP), THUMB_MIN, THUMB_MAX)
-	if px == _thumb_size and _thumb_slider != null and int(_thumb_slider.value) == px:
-		return
-	_thumb_size = px
-	if _thumb_slider != null and int(_thumb_slider.value) != px:
-		_thumb_slider.set_value_no_signal(px)
-	for grid in [_material_grid, _shape_palette_grid]:
-		if grid == null:
-			continue
-		for card in grid.get_children():
-			if card is Control:
-				(card as Control).custom_minimum_size = Vector2(px, px)
-	_save_meta("thumb_size", px)
+## The palette showing: the shapes in Shapes mode, else the materials.
+func _active_palette() -> PBPaletteList:
+	return _shape_list if dock_mode == DockMode.SHAPE else _material_list
 
-func get_thumbnail_size() -> int:
-	return _thumb_size
+## Whether `text` has each of the filter's words (the Materials dock's rule).
+func _palette_filter_matches(text: String) -> bool:
+	if _filter_edit == null:
+		return true
+	var lowered := text.to_lower()
+	for word in _filter_edit.text.to_lower().split(" ", false):
+		if not lowered.contains(word):
+			return false
+	return true
 
-## Ctrl+wheel over a palette (materials or shapes) resizes the cards (the
-## FileSystem dock's gesture); a plain wheel keeps scrolling. Wheel events
-## reach the grid from the cards over it: the viewport passes them up past
-## MOUSE_FILTER_STOP.
-func _on_palette_gui_input(event: InputEvent) -> void:
-	var mb := event as InputEventMouseButton
-	if mb == null or not mb.pressed or not mb.is_command_or_control_pressed():
-		return
-	if mb.button_index == MOUSE_BUTTON_WHEEL_UP:
-		set_thumbnail_size(_thumb_size + THUMB_STEP)
-		accept_event()
-	elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-		set_thumbnail_size(_thumb_size - THUMB_STEP)
-		accept_event()
-
-## Hides palette cards that do not match the filter text.
 func _apply_palette_filter() -> void:
-	if _material_grid == null:
-		return
-	var needle := _filter_edit.text.strip_edges().to_lower() if _filter_edit != null else ""
-	for card in _material_grid.get_children():
-		if card is Control:
-			var key := str(card.get_meta("pb_card_name", ""))
-			(card as Control).visible = needle.is_empty() or key.contains(needle)
+	_rebuild_material_grid()
+	_populate_shape_palette()
+
+## List view toggled: list view shows the materials' paths.
+func _on_palette_view_changed() -> void:
+	_view_toggle.set_pressed_no_signal(_active_palette().as_list)
+	_apply_palette_filter()
 
 func _make_label(text: String) -> Label:
 	var l := Label.new()

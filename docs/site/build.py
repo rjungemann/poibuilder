@@ -113,6 +113,11 @@ OPS_CATALOG: dict[str, dict] = {
         "row_name": "Operations · Vertex mode", "key": "Unbound (rebindable)", "req": "2+ vertices",
         "desc": "Welds the selected vertices together at their centroid."
     },
+    "merge_distance": {
+        "label": "Merge by Distance", "icon": "icon_merge_distance.svg", "row": 1, "group": "ops",
+        "row_name": "Operations · Vertex mode", "key": "Unbound (rebindable)", "req": "A PBMesh (the selected vertices, or all)",
+        "desc": "Merges vertices closer together than a distance, set in its floating panel."
+    },
     "detach": {
         "label": "Detach", "icon": "icon_detach.svg", "row": 1, "group": "ops",
         "row_name": "Operations · Face mode", "key": "Unbound (rebindable)", "req": "Face selection",
@@ -256,7 +261,7 @@ OPS_CATALOG: dict[str, dict] = {
     "smooth_auto": {
         "label": "Auto Smooth", "icon": "icon_auto_smooth.svg", "row": 3, "group": "objtools",
         "row_name": "Operations · Object mode", "key": "Unbound (rebindable)", "req": "A PBMesh",
-        "desc": "Auto-smooths faces by dihedral angle (45°)."
+        "desc": "Smooths faces meeting at less than an angle (45° to start), set in its floating panel."
     },
     "obj_lit": {
         "label": "Lit", "icon": "icon_lit.svg", "row": 3, "group": "state",
@@ -358,6 +363,7 @@ GROUP_BUTTON_LISTS: dict[str, list] = {
         ("fill_hole", "icon_fill_hole.svg", "Fill Hole"), ("knife", "icon_knife.svg", "Knife"),
         ("loopcut", "icon_loop_cut.svg", "Loop Cut"), ("merge", "icon_merge.svg", "Merge"),
         ("subdivide", "icon_subdivide.svg", "Subdiv"), ("weld", "icon_weld.svg", "Weld"),
+        ("merge_distance", "icon_merge_distance.svg", "Merge by Distance"),
         ("detach", "icon_detach.svg", "Detach"), ("delete", "icon_delete.svg", "Del"),
     ],
     "objtools": [

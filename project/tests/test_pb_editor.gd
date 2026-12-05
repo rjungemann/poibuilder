@@ -274,7 +274,8 @@ func test_toolbar_operations_follow_the_mode():
 	add_child_autofree(mesh)
 	ed.active_mesh = mesh
 	ed.select_mode = PBEditor.SelectMode.VERTEX
-	assert_eq(shown.call(), ["OpWeld", "OpConnect", "OpCollapse", "OpFill Hole", "OpKnife"], "Vertex mode")
+	assert_eq(shown.call(), ["OpWeld", "OpMerge by Distance", "OpConnect", "OpCollapse", "OpFill Hole", "OpKnife"],
+		"Vertex mode (Merge by Distance beside Weld, sketchy.16)")
 	ed.select_mode = PBEditor.SelectMode.EDGE
 	assert_eq(shown.call(), ["OpExtrude", "OpBevel", "OpBridge", "OpLoop Cut", "OpConnect", "OpCollapse",
 		"OpFill Hole", "OpKnife"], "Edge mode: eight, no overflow")

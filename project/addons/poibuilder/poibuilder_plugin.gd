@@ -107,7 +107,7 @@ var _last_scroll_scan_msec: int = -10000
 func _get_plugin_name() -> String:
 	return "PoiBuilder"
 
-const VERSION := "0.9.192+sketchy.15"
+const VERSION := "0.9.192+sketchy.16"
 
 ## How shapes are drawn: 0 = drag a base (ProBuilder, default), 1 = edge
 ## first (GoBuild: click an edge at any angle, pull the depth, then height).
@@ -194,6 +194,8 @@ func _enter_tree():
 	toolbar.overlay_toggled.connect(_on_overlay_toggled)
 	toolbar.reset_panel_requested.connect(_on_reset_panel_requested)
 	toolbar.grid_panel_toggled.connect(_on_grid_panel_toggled)
+	toolbar.grid_float_requested.connect(_float_grid_settings)
+	toolbar.grid_float_close_requested.connect(_dock_grid_settings)
 	toolbar.materials_dock_requested.connect(focus_material_dock)
 	toolbar.uv_editor_requested.connect(focus_uv_editor)
 	# Grid and Display Settings: popovers on the toolbar (they used to be
@@ -374,6 +376,17 @@ func _exit_tree():
 	# Restore the editor's tool buttons to stock behavior
 	tool_bridge.teardown()
 
+	# Floating panels (their content goes back to its owner first)
+	if _redo_panel != null:
+		_close_redo_panel()
+		if is_instance_valid(_redo_panel):
+			_redo_panel.queue_free()
+		_redo_panel = null
+	if _grid_float != null:
+		_dock_grid_settings()
+		if is_instance_valid(_grid_float):
+			_grid_float.queue_free()
+		_grid_float = null
 	# Remove toolbar
 	if toolbar:
 		if is_instance_valid(toolbar) and toolbar.get_parent() != null:
@@ -1119,6 +1132,8 @@ func _apply_shadow_record(rec: Dictionary, forward: bool) -> void:
 # ==============================================================================
 
 func _on_active_mesh_changed(mesh: PBMesh) -> void:
+	if _redo_node != null and mesh != _redo_node:
+		_close_redo_panel()
 	if gizmo_plugin != null and gizmo_plugin.element_editor != null \
 			and gizmo_plugin.element_editor.drag_active:
 		gizmo_plugin.element_editor.commit_subgizmos(editor.active_mesh, PackedInt32Array(), true)
@@ -1326,6 +1341,10 @@ func _on_engine_tool_selected(tool: int) -> void:
 ## engine tool buttons (universal/select disabled while editing, our tool
 ## forced active), and the overlay panel visibility.
 func _update_editing_context() -> void:
+	# The editor calls _make_visible(false) on its way out, after _exit_tree
+	# has freed the toolbar and overlay.
+	if toolbar == null or tool_overlay == null:
+		return
 	var mesh_selected := editor.active_mesh != null
 	var editing := editor.is_editing()
 	toolbar.set_editing_active(mesh_selected)
@@ -1509,6 +1528,34 @@ var _grid_panel_open := false
 func _on_grid_panel_toggled(open: bool) -> void:
 	_grid_panel_open = open
 
+## Grid Settings floating over the viewport (the popover's float button).
+var _grid_float: PBFloatingPanel = null
+
+## Moves Grid Settings out of their popover into a floating panel, which
+## stays open while the user works, until its close button (or the grid
+## button) docks them back.
+func _float_grid_settings() -> void:
+	if toolbar == null:
+		return
+	if _grid_float == null:
+		_grid_float = PBFloatingPanel.new("Grid Settings")
+		_grid_float.name = "PoiBuilderGridSettings"
+		_grid_float.close_requested.connect(_dock_grid_settings)
+		_add_overlay_to_3d_viewport(_grid_float)
+	toolbar.set_grid_floating(true)
+	_grid_float.set_content(toolbar.grid_popup.take_content())
+	_grid_float.open_under(toolbar.grid_button())
+	_grid_panel_open = true
+
+func _dock_grid_settings() -> void:
+	if _grid_float != null:
+		_grid_float.close()
+	if toolbar != null:
+		if toolbar.grid_popup.is_content_lent():
+			toolbar.grid_popup.restore_content()
+		toolbar.set_grid_floating(false)
+	_grid_panel_open = false
+
 ## Instant-apply grid edits from the Grid Settings popover (no Apply/Cancel).
 func _on_grid_ui_setting(key: StringName, value: float) -> void:
 	match key:
@@ -1618,6 +1665,7 @@ func _on_scene_changed(_scene_root: Node) -> void:
 		_on_params_canceled()
 	if _bevel_session_node != null:
 		_cancel_bevel_session()
+	_close_redo_panel()
 	if shape_creator.is_active():
 		_creation_abort("scene changed")
 	if ngon_drawer.is_active():
@@ -2060,6 +2108,12 @@ func _on_operation_requested(op_name: String) -> void:
 		return
 	if not editor.is_editing() or editor.active_mesh == null:
 		return
+	if op_name == "merge_by_distance":
+		var verts := PackedInt32Array()
+		if editor.select_mode == PBEditor.SelectMode.VERTEX:
+			verts = editor.selection.selected_vertices.duplicate()
+		_start_redo_op("merge_by_distance", editor.active_mesh, verts)
+		return
 	# Extrude is ONE action: face mode extrudes faces, edge mode extrudes
 	# fins (both the toolbar button and the op key route here).
 	if op_name == "extrude_faces" and editor.select_mode == PBEditor.SelectMode.EDGE:
@@ -2302,6 +2356,7 @@ const OP_ACTION_NAMES := {
 	"insert_edge_loop": "Insert Edge Loop",
 
 	"weld_vertices": "Weld Vertices",
+	"merge_by_distance": "Merge by Distance",
 	"knife_tool": "Knife Cut",
 	"bevel_edges": "Bevel Edges",
 	"bridge_edges": "Bridge Edges",
@@ -2793,12 +2848,195 @@ func _perform_auto_smooth() -> void:
 	var mesh := editor.active_mesh
 	if mesh == null or mesh.pb_mesh_data == null:
 		return
-	var before := _object_state(mesh)
-	var count := PBSmoothGroups.auto_smooth(mesh.pb_mesh_data, 45.0)
-	mesh.rebuild()
-	_commit_object_op(mesh, "Auto Smooth", before)
+	_start_redo_op("smooth_auto", mesh, PackedInt32Array())
+
+# ==============================================================================
+# Redo panel: Merge by Distance, Auto Smooth
+# ==============================================================================
+# Blender's redo panel: the op runs, as one undo step, as soon as its button
+# is pressed, and a small floating panel holds its setting. Changing the
+# setting undoes that step and runs the op again with the new value. It only
+# does that while the step is still the newest in the mesh's history: once
+# anything else happens there (Ctrl+Z, another edit), the panel closes.
+
+## Merge by Distance's distance (1 mm: weld already joins vertices within
+## 0.1 mm, Blender's default) and Auto Smooth's angle,
+## kept for the session.
+var op_merge_distance := 0.001
+var op_smooth_angle := 45.0
+var _redo_panel: PBFloatingPanel = null
+var _redo_op := ""
+var _redo_node: PBMesh = null
+var _redo_vertices := PackedInt32Array()
+## The mesh history's version after the op's step (or before it, when the
+## run changed nothing and committed no step).
+var _redo_version := -1
+var _redo_committed := false
+var _redo_readout: Label = null
+## True while the panel itself undoes and re-commits (its own history changes
+## must not close it).
+var _redo_running := false
+## The mesh's history, watched while the panel is open.
+var _redo_history: UndoRedo = null
+
+const REDO_OP_TITLES := {"merge_by_distance": "Merge by Distance", "smooth_auto": "Auto Smooth"}
+
+func _mesh_history(mesh: PBMesh) -> UndoRedo:
+	var ur := get_undo_redo()
+	return ur.get_history_undo_redo(ur.get_object_history_id(mesh))
+
+## Runs the op on `mesh` and commits it as one undo step (none when nothing
+## changed). Returns the op's result, with "committed".
+func _run_redo_op(op: String, mesh: PBMesh, vertices: PackedInt32Array) -> Dictionary:
+	var data := mesh.pb_mesh_data
+	var cmd := CmdMeshOp.new(data, REDO_OP_TITLES[op], mesh)
 	if logger:
-		logger.info("plugin", "Auto-smoothed %s: created %d smoothing groups" % [mesh.name, count])
+		cmd.logger = logger
+	var result: Dictionary
+	match op:
+		"merge_by_distance":
+			result = PBMeshOps.merge_by_distance(data, vertices, op_merge_distance)
+		"smooth_auto":
+			result = {"ok": true, "groups": PBSmoothGroups.auto_smooth(data, op_smooth_angle)}
+	result["committed"] = false
+	if not result.get("ok", false):
+		if logger:
+			logger.warn("mesh_ops", "%s failed: %s" % [REDO_OP_TITLES[op], result.get("error", "?")])
+		return result
+	cmd.capture_after()
+	if not cmd.is_noop():
+		cmd.add_to_undo_manager(get_undo_redo())
+		result["committed"] = true
+	data.shape_edited = true
+	editor.hover_id = -1
+	_hover_drawn_last = -1
+	mesh.rebuild()
+	if op == "merge_by_distance":
+		# The vertex ids changed.
+		editor.selection.clear_all()
+		mesh.clear_subgizmo_selection()
+	mesh.update_gizmos()
+	return result
+
+func _start_redo_op(op: String, mesh: PBMesh, vertices: PackedInt32Array) -> void:
+	_close_redo_panel()
+	if mesh == null or mesh.pb_mesh_data == null:
+		return
+	var result := _run_redo_op(op, mesh, vertices)
+	if not result.get("ok", false):
+		return
+	_redo_op = op
+	_redo_node = mesh
+	_redo_vertices = vertices
+	_redo_committed = result["committed"]
+	_redo_history = _mesh_history(mesh)
+	_redo_version = _redo_history.get_version()
+	_redo_history.version_changed.connect(_on_history_version_changed)
+	_open_redo_panel(op)
+	_show_redo_result(result)
+
+## The setting changed: undo the op's step and run it again.
+func _rerun_redo_op() -> void:
+	if _redo_op == "" or _redo_node == null or not is_instance_valid(_redo_node):
+		_close_redo_panel()
+		return
+	var history := _mesh_history(_redo_node)
+	if history.get_version() != _redo_version:
+		_close_redo_panel()
+		return
+	_redo_running = true
+	if _redo_committed:
+		history.undo()
+	var result := _run_redo_op(_redo_op, _redo_node, _redo_vertices)
+	_redo_committed = result["committed"]
+	_redo_version = history.get_version()
+	_redo_running = false
+	_show_redo_result(result)
+
+func _show_redo_result(result: Dictionary) -> void:
+	if _redo_readout == null:
+		return
+	if not result.get("ok", false):
+		_redo_readout.text = String(result.get("error", "Failed")).get_slice(": ", 1)
+	elif _redo_op == "merge_by_distance":
+		var n := int(result.get("removed", 0))
+		_redo_readout.text = "Removed %d vertex" % n if n == 1 else "Removed %d vertices" % n
+	else:
+		var n := int(result.get("groups", 0))
+		_redo_readout.text = "%d smoothing group" % n if n == 1 else "%d smoothing groups" % n
+
+func _open_redo_panel(op: String) -> void:
+	if _redo_panel == null:
+		_redo_panel = PBFloatingPanel.new()
+		_redo_panel.name = "PoiBuilderRedoPanel"
+		_redo_panel.close_requested.connect(_close_redo_panel)
+		_add_overlay_to_3d_viewport(_redo_panel)
+	_redo_panel.set_title(REDO_OP_TITLES[op])
+	var content := VBoxContainer.new()
+	var row := HBoxContainer.new()
+	content.add_child(row)
+	var caption := Label.new()
+	caption.add_theme_color_override("font_color", Color(1, 1, 1, 0.7))
+	row.add_child(caption)
+	var spin := SpinBox.new()
+	spin.name = "Value"
+	spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	spin.custom_minimum_size.x = 110 * PBIcons.editor_scale()
+	if op == "merge_by_distance":
+		caption.text = "Distance"
+		spin.min_value = 0.0
+		spin.max_value = 1.0
+		spin.allow_greater = true
+		spin.step = 0.0001
+		spin.custom_arrow_step = 0.001
+		spin.suffix = "m"
+		spin.value = op_merge_distance
+		spin.tooltip_text = "Vertices closer together than this merge"
+	else:
+		caption.text = "Angle"
+		spin.min_value = 0.0
+		spin.max_value = 180.0
+		spin.step = 1.0
+		spin.suffix = "°"
+		spin.value = op_smooth_angle
+		spin.tooltip_text = "Faces meeting at less than this angle are smoothed together"
+	spin.value_changed.connect(func(v: float):
+		if _redo_op == "merge_by_distance":
+			op_merge_distance = v
+		else:
+			op_smooth_angle = v
+		_rerun_redo_op())
+	row.add_child(spin)
+	_redo_readout = Label.new()
+	_redo_readout.name = "Result"
+	_redo_readout.add_theme_color_override("font_color", Color(1, 1, 1, 0.7))
+	content.add_child(_redo_readout)
+	var old := _redo_panel.body.get_children()
+	_redo_panel.set_content(content)
+	for c in old:
+		c.queue_free()
+	var anchor: Control = toolbar.op_button(op) if toolbar != null else null
+	_redo_panel.open_under(anchor)
+
+## Closes the panel. The op's step stays in the history.
+func _close_redo_panel() -> void:
+	if _redo_history != null and _redo_history.version_changed.is_connected(_on_history_version_changed):
+		_redo_history.version_changed.disconnect(_on_history_version_changed)
+	_redo_history = null
+	_redo_op = ""
+	_redo_node = null
+	_redo_vertices = PackedInt32Array()
+	_redo_readout = null
+	if _redo_panel != null:
+		_redo_panel.close()
+
+## Something other than the panel changed the history (Ctrl+Z, another
+## edit): the step the panel would undo is no longer the newest.
+func _on_history_version_changed() -> void:
+	if _redo_running or _redo_op == "" or _redo_node == null:
+		return
+	if not is_instance_valid(_redo_node) or _mesh_history(_redo_node).get_version() != _redo_version:
+		_close_redo_panel()
 
 # ==============================================================================
 # Shape Creation (drag base → height → params, ProBuilder-style)
