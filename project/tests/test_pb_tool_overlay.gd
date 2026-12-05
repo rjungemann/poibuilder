@@ -432,3 +432,66 @@ func test_unpinned_pristine_shape_does_not_force_overlay_visible():
 
 	# Unpinned panel should NOT pop up uninvited just because a pristine shape is selected
 	assert_false(overlay.visible, "Unpinned panel does not pop up uninvited on pristine shape with no elements selected")
+
+# ==============================================================================
+# Grid Settings panel (user feedback, v0.9.192+sketchy.2)
+# ==============================================================================
+
+func test_grid_panel_rows_pair_each_label_with_its_value():
+	var overlay := _make_overlay()
+	overlay.open_grid()
+	var rows: GridContainer = overlay._grid_section.get_node("GridRows")
+	assert_eq(rows.get_child_count() % 2, 0, "every grid row is label + value")
+	var labels: Array = []
+	for i in range(0, rows.get_child_count(), 2):
+		assert_true(rows.get_child(i) is Label, "column 1 holds a label: %s" % rows.get_child(i))
+		assert_true(rows.get_child(i + 1) is SpinBox, "column 2 holds its spin box: %s" % rows.get_child(i + 1))
+		labels.append((rows.get_child(i) as Label).text)
+	assert_eq(labels, ["Unit", "Subdivisions", "Rotate step", "Elevation"])
+	for key in ["enabled", "draw_on_grid", "show_grid"]:
+		assert_false(rows.is_ancestor_of(overlay._grid_controls[key]),
+			"the %s toggle sits outside the label/value grid (its odd count shifted the pairs)" % key)
+
+func test_grid_panel_has_no_second_pair_of_elevation_arrows():
+	var overlay := _make_overlay()
+	for b in overlay._grid_section.find_children("*", "Button", true, false):
+		assert_false((b as Button).text in ["▼", "▲"], "no raise/lower buttons beside the spin box's own arrows")
+
+func test_title_names_the_open_settings_panel():
+	var overlay := _make_overlay()
+	overlay.open_grid()
+	assert_eq(overlay.title_label.text, "Grid Settings")
+	overlay.open_settings()
+	assert_eq(overlay.title_label.text, "Grid & Display Settings")
+	overlay.close_grid()
+	assert_eq(overlay.title_label.text, "Display Settings")
+	overlay.close_settings()
+	assert_true(overlay.title_label.text.begins_with("PoiBuilder v"), "back to the version")
+
+func test_collapse_shrinks_the_panel_to_its_header():
+	var parent := Control.new()
+	parent.size = Vector2(1200, 900)
+	add_child_autofree(parent)
+	var overlay := PBToolOverlay.new()
+	parent.add_child(overlay)
+	overlay.open_grid()
+	await wait_process_frames(3)
+	var open_height := overlay.size.y
+	overlay._on_collapse_pressed()
+	await wait_process_frames(3)
+	assert_lt(overlay.size.y, open_height * 0.5, "collapsed: %.0f px, open: %.0f px" % [overlay.size.y, open_height])
+	assert_almost_eq(overlay.position.y + overlay.size.y, parent.size.y - PBToolOverlay.DEFAULT_OFFSET, 1.0,
+		"the bottom edge stays put")
+	overlay._on_collapse_pressed()
+	await wait_process_frames(3)
+	assert_almost_eq(overlay.size.y, open_height, 1.0, "expanding restores the height")
+
+## A Range snaps to min + k * step: Rotate step (min 1, step 5) showed the
+## default 15 as 16.
+func test_rotate_step_shows_the_grid_value():
+	var overlay := _make_overlay()
+	var g := PBGrid.new()
+	g.rotate_step_deg = 15.0
+	overlay.sync_grid(g)
+	assert_eq(overlay._grid_controls["rotate_step_deg"].value, 15.0, "15 degrees shows as 15")
+	assert_eq(overlay._grid_controls["rotate_step_deg"].custom_arrow_step, 5.0, "the arrows still step by 5")

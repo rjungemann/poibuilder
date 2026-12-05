@@ -234,7 +234,7 @@ func _ensure_ui() -> void:
 	title_label = Label.new()
 	title_label.name = "TitleLabel"
 	title_label.text = "PoiBuilder v%s" % PBEditor.PLUGIN_VERSION
-	title_label.add_theme_font_size_override("font_size", 13)
+	title_label.add_theme_font_size_override("font_size", _font_px(13))
 	title_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	header.add_child(title_label)
 
@@ -349,7 +349,7 @@ func _ensure_ui() -> void:
 	_params_title = Label.new()
 	_params_title.name = "ParamsTitle"
 	_params_title.text = "SHAPE PARAMETERS"
-	_params_title.add_theme_font_size_override("font_size", 10)
+	_params_title.add_theme_font_size_override("font_size", _font_px(10))
 	_params_title.add_theme_color_override("font_color", Color(1, 1, 1, 0.55))
 	_params_section.add_child(_params_title)
 
@@ -363,7 +363,7 @@ func _ensure_ui() -> void:
 	_params_hint = Label.new()
 	_params_hint.name = "ParamsHint"
 	_params_hint.text = "Changes preview live"
-	_params_hint.add_theme_font_size_override("font_size", 9)
+	_params_hint.add_theme_font_size_override("font_size", _font_px(9))
 	_params_hint.add_theme_color_override("font_color", Color(1, 1, 1, 0.45))
 	_params_section.add_child(_params_hint)
 	var buttons_row := HBoxContainer.new()
@@ -459,6 +459,11 @@ func ensure_visible_and_clamped() -> void:
 static func _load_icon(icon_name: String) -> Texture2D:
 	return PBIcons.load_icon(icon_name)
 
+## A fixed font size (px at 100 %) at the editor scale: a size override is
+## absolute, so 13 px drew the title at half the editor's text size at 175 %.
+static func _font_px(px: int) -> int:
+	return roundi(px * PBIcons.editor_scale())
+
 func _make_row_label(text: String) -> Label:
 	var label := Label.new()
 	label.text = text
@@ -514,12 +519,21 @@ func _on_collapse_pressed() -> void:
 	_user_collapsed = not _user_collapsed
 	_body.visible = not _user_collapsed
 	_collapse_btn.text = "▸" if _user_collapsed else "▾"
-	_update_position_from_bottom_left.call_deferred()
+	_shrink_to_content()
 
 func expand() -> void:
 	_user_collapsed = false
 	_body.visible = true
 	_collapse_btn.text = "▾"
+	_shrink_to_content()
+
+## Hiding the body does not shrink the panel by itself: collapsing left the
+## panel at full height with an empty body under the header. Shrinks it to its
+## contents now and again once the containers settle, keeping the bottom edge
+## where it was.
+func _shrink_to_content() -> void:
+	reset_size()
+	reset_size.call_deferred()
 	_update_position_from_bottom_left.call_deferred()
 # ==============================================================================
 # Creation hint (what the session expects next)
@@ -686,24 +700,25 @@ func _build_grid_section() -> void:
 
 	var title := Label.new()
 	title.text = "GRID & SNAPPING"
-	title.add_theme_font_size_override("font_size", 10)
+	title.add_theme_font_size_override("font_size", _font_px(10))
 	title.add_theme_color_override("font_color", Color(1, 1, 1, 0.55))
 	_grid_section.add_child(title)
 
-	var rows := GridContainer.new()
-	rows.columns = 2
-	rows.add_theme_constant_override("h_separation", 8)
-	rows.add_theme_constant_override("v_separation", 2)
-	_grid_section.add_child(rows)
+	# Toggles, in a row of their own: inside the 2-column grid below, their odd
+	# count pushed every label/value pair after them one cell over (each label
+	# beside the wrong spin box).
+	var toggles := HFlowContainer.new()
+	toggles.name = "GridToggles"
+	toggles.add_theme_constant_override("h_separation", 8)
+	_grid_section.add_child(toggles)
 
-	# Toggles
 	var snap_check := CheckBox.new()
 	snap_check.name = "GridSnap"
 	snap_check.text = "Snap"
 	snap_check.tooltip_text = "Element drags and shape creation quantize to the grid step (Y)"
 	snap_check.focus_mode = Control.FOCUS_NONE
 	snap_check.toggled.connect(func(on: bool): grid_setting_changed.emit(&"enabled", 1.0 if on else 0.0))
-	rows.add_child(snap_check)
+	toggles.add_child(snap_check)
 	_grid_controls["enabled"] = snap_check
 
 	var on_grid_check := CheckBox.new()
@@ -712,7 +727,7 @@ func _build_grid_section() -> void:
 	on_grid_check.tooltip_text = "New shapes draw on the grid plane at its elevation (G)"
 	on_grid_check.focus_mode = Control.FOCUS_NONE
 	on_grid_check.toggled.connect(func(on: bool): grid_setting_changed.emit(&"draw_on_grid", 1.0 if on else 0.0))
-	rows.add_child(on_grid_check)
+	toggles.add_child(on_grid_check)
 	_grid_controls["draw_on_grid"] = on_grid_check
 
 	var show_check := CheckBox.new()
@@ -721,10 +736,17 @@ func _build_grid_section() -> void:
 	show_check.tooltip_text = "Draw the PoiBuilder grid (cyan) while editing"
 	show_check.focus_mode = Control.FOCUS_NONE
 	show_check.toggled.connect(func(on: bool): grid_setting_changed.emit(&"show_grid", 1.0 if on else 0.0))
-	rows.add_child(show_check)
+	toggles.add_child(show_check)
 	_grid_controls["show_grid"] = show_check
 
-	# Numeric rows
+	# Numeric rows: label, value.
+	var rows := GridContainer.new()
+	rows.name = "GridRows"
+	rows.columns = 2
+	rows.add_theme_constant_override("h_separation", 8)
+	rows.add_theme_constant_override("v_separation", 2)
+	_grid_section.add_child(rows)
+
 	var unit_spin := SpinBox.new()
 	unit_spin.name = "GridUnit"
 	unit_spin.min_value = 0.25
@@ -752,7 +774,10 @@ func _build_grid_section() -> void:
 	rot_spin.name = "GridRotStep"
 	rot_spin.min_value = 1.0
 	rot_spin.max_value = 90.0
-	rot_spin.step = 5.0
+	# A Range snaps to min + k * step: with step 5 above a minimum of 1 the
+	# default 15 showed as 16. Whole degrees, arrows still stepping by 5.
+	rot_spin.step = 1.0
+	rot_spin.custom_arrow_step = 5.0
 	rot_spin.suffix = "°"
 	rot_spin.tooltip_text = "Rotation snap step in degrees"
 	rot_spin.value_changed.connect(func(v: float): grid_setting_changed.emit(&"rotate_step_deg", v))
@@ -760,33 +785,20 @@ func _build_grid_section() -> void:
 	rows.add_child(rot_spin)
 	_grid_controls["rotate_step_deg"] = rot_spin
 
-	# Elevation: spin + raise/lower buttons in one row
+	# Elevation. Its arrows step by one snap step (sync_grid sets the spin's
+	# step), so it needs no raise/lower buttons of its own: those sat beside
+	# the spin box's arrows as a second pair.
 	var elev_spin := SpinBox.new()
 	elev_spin.name = "GridElevation"
 	elev_spin.min_value = -1000.0
 	elev_spin.max_value = 1000.0
 	elev_spin.step = 0.2
 	elev_spin.suffix = "m"
-	elev_spin.tooltip_text = "Grid elevation (drawing plane height when elevating the grid — [ / ] step it, \\ resets)"
+	elev_spin.tooltip_text = "Grid elevation (drawing plane height when elevating the grid — the arrows or [ / ] step it by one snap step, \\ resets)"
 	elev_spin.value_changed.connect(func(v: float): grid_setting_changed.emit(&"elevation", v))
 	rows.add_child(_make_row_label("Elevation"))
-	var elev_row := HBoxContainer.new()
-	elev_row.add_theme_constant_override("separation", 2)
-	elev_row.add_child(elev_spin)
+	rows.add_child(elev_spin)
 	_grid_controls["elevation"] = elev_spin
-	var down_btn := Button.new()
-	down_btn.text = "▼"
-	down_btn.focus_mode = Control.FOCUS_NONE
-	down_btn.tooltip_text = "Lower one snap step ( [ )"
-	down_btn.pressed.connect(func(): grid_setting_changed.emit(&"elev_down", 1.0))
-	elev_row.add_child(down_btn)
-	var up_btn := Button.new()
-	up_btn.text = "▲"
-	up_btn.focus_mode = Control.FOCUS_NONE
-	up_btn.tooltip_text = "Raise one snap step ( ] )"
-	up_btn.pressed.connect(func(): grid_setting_changed.emit(&"elev_up", 1.0))
-	elev_row.add_child(up_btn)
-	rows.add_child(elev_row)
 
 	# Readout + reset row
 	var footer := HBoxContainer.new()
@@ -817,7 +829,7 @@ func _build_settings_section() -> void:
 
 	var title := Label.new()
 	title.text = "DISPLAY SETTINGS"
-	title.add_theme_font_size_override("font_size", 10)
+	title.add_theme_font_size_override("font_size", _font_px(10))
 	title.add_theme_color_override("font_color", Color(1, 1, 1, 0.55))
 	_settings_section.add_child(title)
 
@@ -885,7 +897,7 @@ func _build_settings_section() -> void:
 
 	var env_title := Label.new()
 	env_title.text = "TIME OF DAY (ENVIRONMENT)"
-	env_title.add_theme_font_size_override("font_size", 10)
+	env_title.add_theme_font_size_override("font_size", _font_px(10))
 	env_title.add_theme_color_override("font_color", Color(1, 1, 1, 0.55))
 	_settings_section.add_child(env_title)
 
@@ -1099,16 +1111,33 @@ func refresh() -> void:
 			or (_btn_edit_emitter_props != null and _btn_edit_emitter_props.visible)
 
 	# "empty panel is auto collapsed to just the header, not displayed empty."
+	# The arrow has nothing to expand then, so it is greyed out.
 	if editor != null and not has_content:
 		_body.visible = false
 		_collapse_btn.text = "▸"
+		_collapse_btn.disabled = true
 	else:
 		_body.visible = not _user_collapsed
 		_collapse_btn.text = "▸" if _user_collapsed else "▾"
+		_collapse_btn.disabled = false
+	_update_title()
 	reset_size()
 	update_visibility()
 	reset_size.call_deferred()
 	_update_position_from_bottom_left.call_deferred()
+
+## The header names what the panel shows: a settings panel opened from the
+## toolbar by its name, otherwise the plugin and its version (how a human
+## tells which build is running).
+func _update_title() -> void:
+	if grid_panel_open and settings_panel_open:
+		title_label.text = "Grid & Display Settings"
+	elif grid_panel_open:
+		title_label.text = "Grid Settings"
+	elif settings_panel_open:
+		title_label.text = "Display Settings"
+	else:
+		title_label.text = "PoiBuilder v%s" % PBEditor.PLUGIN_VERSION
 
 ## Evaluates panel visibility.
 ## When panel_enabled is false (user toggled Panel off on toolbar), panel is strictly hidden.
