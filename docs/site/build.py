@@ -169,9 +169,9 @@ OPS_CATALOG: dict[str, dict] = {
         "desc": "Re-opens the creation parameters of the selected shape (until it is hand-edited)."
     },
     "materials": {
-        "label": "Material & UV", "icon": "icon_materials.svg", "row": 2, "group": "pbmenu",
+        "label": "PoiBuilder Dock", "icon": "icon_materials.svg", "row": 2, "group": "pbmenu",
         "row_name": "PoiBuilder menu · PoiBuilder Dock", "key": "—", "req": "Nothing",
-        "desc": "Focuses the Material & UV dock: palette, splat painting, stamps, sprites, shape placement, particles."
+        "desc": "Focuses the PoiBuilder dock: palette, splat painting, stamps, sprites, shape placement, particles."
     },
     "uv": {
         "label": "UV", "icon": "icon_uv_unwrap.svg", "row": 2, "group": "pbmenu",

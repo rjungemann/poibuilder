@@ -52,12 +52,14 @@ Params modal rules (do not mix these up):
 
 ## Docks
 
-- **Material & UV** — six modes on one dock: **Material** (palette,
-  per-face assignment, UV tiling, scroll), **Paint** (the splat brush), **Stamp**
-  (decals), **Sprite** (billboard placement), **Shapes** (always-armed
-  primitive placement), and **Particles** (click-to-place emitters). The
-  modes are a row of icon buttons at the top of the dock; hover one for its
-  name.
+- **PoiBuilder** — six modes on one dock: **Material** (palette,
+  per-face assignment, UV tiling, tint, scroll), **Paint** (the splat brush),
+  **Stamp** (decals), **Sprite** (billboard placement), **Shapes**
+  (always-armed primitive placement), and **Particles** (click-to-place
+  emitters). The modes are a row of icon buttons at the top of the dock;
+  hover one for its name and how the mode works. The line at the bottom says
+  what the mode is using (the brush, the stamp, the armed shape, the emitter
+  and the map's particle budget) and what is selected.
   See [Materials](materials.html) and [Paint & stamps](paint.html).
 
   It is a regular Godot dock. A fresh editor layout puts it **below the

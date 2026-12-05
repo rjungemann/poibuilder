@@ -168,16 +168,64 @@ func test_optimize_readout_wraps_instead_of_widening():
 	await wait_process_frames(1)
 	assert_lt(dock.get_combined_minimum_size().x, MAX_MIN_WIDTH, "a long readout does not widen the dock")
 
-func test_paint_grid_rows_pair_up_and_dropdowns_fill_their_cell():
-	var grid := dock._spin_paint_layer.get_parent() as GridContainer
-	assert_not_null(grid, "layer spinner lives in the paint grid")
-	var idx := dock._spin_paint_layer.get_index()
-	assert_eq(idx % 2, 1, "the layer spinner sits in the value column")
-	assert_true(grid.get_child(idx - 1) is Label, "and has its label")
-	assert_eq(grid.get_child_count() % 2, 0, "every grid row is label + value")
+## v0.9.192+sketchy.5: field names sit inside the fields (the Inspector's
+## style) instead of a label column; the layer spinner once sat in the label
+## column of a grid and shifted every row after it.
+func test_paint_fields_carry_their_names_and_dropdowns_fill_their_row():
+	assert_eq(_field_name(dock._spin_paint_layer), "Layer", "the layer spinner names itself")
+	assert_eq(_field_name(dock._spin_brush_radius), "Radius")
+	assert_eq(_field_name(dock._spin_tiling_u), "Tiling U")
 	for ob in [dock._opt_paint_target, dock._opt_brush_source]:
 		assert_eq(ob.size_flags_horizontal & Control.SIZE_EXPAND, Control.SIZE_EXPAND,
-			"%s expands to fill its cell" % ob.name)
+			"%s expands to fill its row" % ob.name)
+
+## No help paragraph stays in any mode's controls: each moved into its mode
+## tab's tooltip, after the tab's name and summary.
+func test_help_text_lives_in_the_mode_tabs_tooltips():
+	for mode in [PBMaterialDock.DockMode.MATERIAL, PBMaterialDock.DockMode.PAINT,
+			PBMaterialDock.DockMode.STAMP, PBMaterialDock.DockMode.SPRITE,
+			PBMaterialDock.DockMode.SHAPE, PBMaterialDock.DockMode.PARTICLE]:
+		dock.set_dock_mode(mode)
+		await wait_process_frames(1)
+		for l in dock._body.find_children("*", "Label", true, false):
+			if (l as Label).is_visible_in_tree():
+				assert_lt((l as Label).text.length(), 100, "mode %d: no paragraph in the panel: '%s'" % [mode, (l as Label).text.left(60)])
+	assert_true(dock._btn_mode_paint.tooltip_text.begins_with("Paint\n"), "the tab's name first")
+	assert_true(dock._btn_mode_paint.tooltip_text.contains("Drag in the viewport to paint"), "then how Paint works")
+	assert_true(dock._btn_mode_stamp.tooltip_text.contains("paste the image as a decal"))
+	assert_true(dock._btn_mode_sprite.tooltip_text.contains("Placement (always armed"))
+	assert_true(dock._btn_mode_particle.tooltip_text.contains("Placement (always armed"))
+	assert_true(dock._btn_mode_shape.tooltip_text.contains("Drag on any surface"), "Shapes: the drag-base how-to")
+	dock._opt_placement_style.select(dock._opt_placement_style.get_item_index(PBShapeCreator.PlacementStyle.EDGE))
+	dock._opt_placement_style.item_selected.emit(dock._opt_placement_style.selected)
+	assert_true(dock._btn_mode_shape.tooltip_text.contains("Click a start point"), "and it follows the placement style")
+
+## The bottom line says what the mode uses, then the selection (the per-mode
+## "Paint: …", "Stamp: …", "Emitter: …" labels are gone).
+func test_status_line_names_the_active_item_and_the_selection():
+	dock.paint_controller = PBPaintController.new()
+	dock.set_dock_mode(PBMaterialDock.DockMode.PAINT)
+	await wait_process_frames(1)
+	var lines := dock._status_label.text.split("\n")
+	assert_true(lines[0].begins_with("Brush · "), "the brush first: '%s'" % lines[0])
+	assert_eq(lines[lines.size() - 1], "No PBMesh selected", "then the selection")
+	dock.set_dock_mode(PBMaterialDock.DockMode.SHAPE)
+	assert_true(dock._status_label.text.begins_with("Cube · drag a base"), "Shapes: the armed shape and what to do")
+
+func test_material_sections_fold_and_remember():
+	var titles: Array = []
+	for f in dock._uv_and_tint_section.get_children():
+		if f is FoldableContainer:
+			titles.append((f as FoldableContainer).title)
+	assert_eq(titles, ["UV", "Tint", "Scrolling"], "three foldable sections")
+	var scrolling: FoldableContainer = dock._uv_and_tint_section.get_node("ScrollingSection")
+	assert_true(scrolling.folded, "Scrolling starts folded")
+	assert_false((dock._uv_and_tint_section.get_node("UVSection") as FoldableContainer).folded, "UV starts open")
+
+static func _field_name(r: Range) -> String:
+	if r is SpinBox:
+		return (r as SpinBox).prefix
+	return str(r.get("label"))
 
 ## Palette cards lost their tooltips when the Sprite tab landed: the text was
 ## built and never assigned.

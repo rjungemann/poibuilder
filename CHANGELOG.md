@@ -3,6 +3,51 @@
 Historical record of development phases, sign-off rounds, and version notes (v0.7.0 through v0.9.105).
 Active project instructions and conventions live in [CLAUDE.md](CLAUDE.md).
 
+## v0.9.192+sketchy.5 — the PoiBuilder dock
+Round 3 of the compact-UI plan: the Material & UV dock is the **PoiBuilder**
+dock, without its help paragraphs, in compact rows.
+- **Renamed.** The EditorDock's title (and the dock node's name) is
+  "PoiBuilder"; the layout key stays "Material & UV", so a dock the user moved
+  stays where it is.
+- **Help text in the mode tabs' tooltips** (`MODE_HELP`, `_set_mode_help`):
+  each mode's paragraph (Paint's splat/decal explanation, Stamp's paste rule,
+  the Sprite, Shapes and Particles placement lists) follows the tab's name and
+  summary. Shapes' follows the placement style (`_refresh_shape_hint` writes
+  the tooltip). The sprite drop box's "Drop image…" line is its tooltip.
+- **One status line** (`_refresh_status_line`): what the mode uses ("Brush ·
+  waterfall_core.png · layer 1", "Stamp · … · 1.00 m wide, 0°", "Sprite · …",
+  "Cube · drag a base on any surface", "Emitter · … (additive)" with the map's
+  particle budget, orange when over) above the selection. The per-mode labels
+  that said those things are gone.
+- **No headings**: "Palette", "Face UV Tiling", "Face Tint", "Scrolling
+  Texture (UV Animation)", "Paint Brush Settings", "Stamp Tool Settings",
+  "Billboard Sprite Settings", "Shape Palette", "Particle Palette". The
+  palette's filter, card size, Add and Rescan share one row.
+- **Material mode** in three FoldableContainers, UV, Tint and Scrolling,
+  folded state kept per project (Scrolling starts folded): Tiling U/V and
+  Offset U/V in pairs, Angle with Flip U/V as icon toggles, ×2 ÷2 1 m 45° in
+  one row, the tint colour and opacity with their resets in one row.
+- **Field names inside the fields** (`_spin`: EditorSpinSlider.label, or the
+  SpinBox prefix outside the editor) instead of a label column.
+- **Paint mode** in four rows: Into + Layer, Brush + colour, Radius +
+  Softness, Opacity + Erase / Clear Layer / Optimize Paint as icon buttons.
+  **Stamp** in three rows plus Clear Decals and Decal Brush side by side.
+- **Sprite drop box** at the editor scale (its texts were fixed 12 / 10 px).
+Measured at 175 % in a windowed editor (content height of each mode, before
+→ after): Material 1474 → 769 px, Paint 1257 → 619, Stamp 706 → 357, Sprite
+635 → 218, Shapes 923 → 533, Particles 770 → 127. A real hover on the Paint
+tab shows its help.
+- Showcase: tour.gd read `dock._scroll`, gone since sketchy.1; it reads
+  `_body_scroll`.
+
+Tests: test_pb_material_dock_layout.gd — field names inside the fields and
+dropdowns filling their row (replacing the paint label/value grid test), no
+paragraph left in any mode with the help in each tab's tooltip (and Shapes'
+following the placement style), the status line (brush then selection; the
+armed shape), the three foldable sections. Docs: Interface, Materials, Paint,
+FAQ, Install, the modern walkthrough and the PBM format page say PoiBuilder
+dock and the new labels; build.py's catalog too.
+
 ## v0.9.192+sketchy.4 — the one-row toolbar
 Round 2 of the compact-UI plan (reviewed as mockups; the user chose every
 recommended option). The toolbar was four rows of 62 controls under the 3D

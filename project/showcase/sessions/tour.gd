@@ -300,7 +300,7 @@ func _materials() -> void:
 	await _type("wood")
 	await d.frames(10)
 	var wood := _card("wood")
-	d.check(wood != null and wood.get_global_rect().intersects(dock._scroll.get_global_rect()),
+	d.check(wood != null and wood.get_global_rect().intersects(dock._body_scroll.get_global_rect()),
 		"filtering for 'wood' brought its card into view")
 	var mats_before := _material_count(platform)
 	if wood != null and platform != null:

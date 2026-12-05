@@ -107,7 +107,7 @@ var _last_scroll_scan_msec: int = -10000
 func _get_plugin_name() -> String:
 	return "PoiBuilder"
 
-const VERSION := "0.9.192+sketchy.4"
+const VERSION := "0.9.192+sketchy.5"
 
 ## How shapes are drawn: 0 = drag a base (ProBuilder, default), 1 = edge
 ## first (GoBuild: click an edge at any angle, pull the depth, then height).
@@ -1816,7 +1816,9 @@ func select_subgizmo_element(mesh: PBMesh, id: int) -> void:
 func _add_material_dock() -> void:
 	if ClassDB.class_exists("EditorDock") and has_method("add_dock"):
 		var shell: Control = load("res://addons/poibuilder/gui/docks/pb_material_editor_dock.gd").new()
-		shell.set("title", "Material & UV")
+		# The tab reads PoiBuilder; the layout key stays "Material & UV" so the
+		# dock stays where the user put it.
+		shell.set("title", "PoiBuilder")
 		shell.set("layout_key", "Material & UV")
 		shell.set("default_slot", ClassDB.class_get_integer_constant("EditorDock", "DOCK_SLOT_RIGHT_BL"))
 		shell.set("available_layouts", ClassDB.class_get_integer_constant("EditorDock", "DOCK_LAYOUT_ALL"))
@@ -2739,7 +2741,7 @@ func set_placement_style(style: int) -> void:
 ## invisible (a sticky armed state used to swallow clicks "silently").
 ## What the creation session expects next, and the live extents / paint
 ## readout under it: both show in the viewport's top banner (they were rows of
-## the overlay panel until v0.9.192+sketchy.4).
+## the overlay panel until v0.9.192+sketchy.5).
 var _creation_hint_text := ""
 var _creation_extents_text := ""
 

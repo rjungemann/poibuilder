@@ -257,9 +257,9 @@ The canonical workflow to author scrolling textures in PoiBuilder:
 1. **Shape Creation (Plane):** Select **New Shape → Plane** (or press `B` / toolbar shortcut).
 2. **Surface Drag:** Click and drag on any surface (wall, floor, or sloped ramp) to establish a base rectangle parallel to the surface.
 3. **Standoff Offset:** Release mouse button; move the cursor along the surface normal (clamped ≥ 0) to set the standoff elevation (keeping the sheet clear of wall/floor z-fighting), then click to confirm.
-4. **Material & UV Dock:** Select the face in Face Mode, navigate to **Scrolling Texture (UV Animation)** in the dock:
+4. **PoiBuilder Dock:** Select the face in Face Mode, open the **Scrolling** section of the dock's Material mode:
    - Enter `Speed U` and `Speed V` in repeats/second (the dock displays live equivalent m/s translation).
-   - Click **Apply Scroll**. The material is automatically duplicated so other faces are not unintentionally animated, and metadata `poi_uv_scroll` is set.
+   - Click **Apply**. The material is automatically duplicated so other faces are not unintentionally animated, and metadata `poi_uv_scroll` is set.
 5. **Live In-Editor Preview:** The **Animate in Viewport** checkbox animates the scrolling texture live in the 3D editor viewport at 60 FPS while editing.
 6. **Export:** Exporting via **Export → PoiRetro (.pbm)** or GLB automatically writes `uv_scroll_u` / `uv_scroll_v` and keeps the texture standalone.
 
@@ -852,7 +852,7 @@ in the pipeline.
    a waterfall sheet can hang a few centimetres in front of a wall without
    z-fighting it. Plane values are `width`/`depth` only; the offset is
    placement, so it never reaches the params modal.
-2. Assign the water texture to the face (Material & UV dock) and set its
+2. Assign the water texture to the face (PoiBuilder dock) and set its
    **Tiling** to fix how many metres one repeat covers. That matters for the
    speed you pick next: `metres per second = speed × (metres per repeat)`. The
    dock prints the metres/second figure under the speed fields, so the number
@@ -860,12 +860,12 @@ in the pipeline.
 
 ### Step 2 — Give the material a scroll speed
 
-In the Material & UV dock, **Scrolling Texture**:
+In the PoiBuilder dock's Material mode, the **Scrolling** section:
 
 | field | meaning |
 |---|---|
 | Speed U / Speed V | texture repeats per second, along the face's own U / V axes |
-| Apply Scroll | writes the speed onto the selected faces' material |
+| Apply | writes the speed onto the selected faces' material |
 | Clear | removes it (the surface becomes static again) |
 
 The sign is a direction, and with the reference implementation (§5.1) the rule

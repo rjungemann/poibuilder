@@ -5,7 +5,7 @@ lead: Per-face materials, auto-UV that does not stretch on resize, and a dock th
 
 ## The dock
 
-The PoiBuilder menu's [[btn:materials::PoiBuilder Dock]] focuses the Material & UV dock. It is a normal Godot dock (below the Inspector in a fresh layout; move it, float it, or put it in the bottom panel, see [Interface](interface.html#docks)). Six modes sit on one row of icon buttons at the top. Hover an icon for its name:
+The PoiBuilder menu's [[btn:materials::PoiBuilder Dock]] focuses the PoiBuilder dock. It is a normal Godot dock (below the Inspector in a fresh layout; move it, float it, or put it in the bottom panel, see [Interface](interface.html#docks)). Six modes sit on one row of icon buttons at the top. Hover an icon for its name and how the mode works:
 
 | Mode | What it does |
 |---|---|
@@ -19,8 +19,8 @@ The PoiBuilder menu's [[btn:materials::PoiBuilder Dock]] focuses the Material & 
 The palette itself:
 
 - Swatch grid of project materials.
-- **Filter** box: type part of a name to show only the matching cards.
-- **Card size** slider beside it, or [[kbd:Ctrl]]+mouse wheel over the
+- **Filter** box above it: type part of a name to show only the matching cards.
+- **Card size** slider beside the filter, or [[kbd:Ctrl]]+mouse wheel over the
   palette (32–160 px, like the FileSystem dock). The Shapes palette uses the
   same size.
 - The palette and the tools below it scroll together, in one scroll. Card

@@ -32,7 +32,7 @@ Give it a material first (you will splat it in the next step): **Material** dock
 Texture splatting blends up to 8 albedos on one face, brushed like paint.
 
 1. **Material** dock → **Paint** mode (the dock's mode row; hover an icon for its name). The face you selected is the target; the dock shows its base texture as layer 0.
-2. Add a layer: pick a second texture (a brick pattern), make sure **Paint into** is set to **Splat layers**, then brush it into the mask. Paint a path from where the doorway will be, out to a circular plaza.
+2. Add a layer: pick a second texture (a brick pattern), make sure **Into** is set to **Splat layers**, then brush it into the mask. Paint a path from where the doorway will be, out to a circular plaza.
 3. Brush radius, softness and opacity live in the same panel; every dab is undoable.
 
 :::shot demo-splat-decal.png
@@ -57,7 +57,7 @@ A stamp is a PNG painted INTO the surface (a single click, no drag), and it span
 
 1. **Stamp** mode → pick an image → click the courtyard floor. Cross the brick path's edge on purpose: the decal lands in its own layer, on top of any splat.
 2. A second stamp on the wall beside the door (posters, tapestries), and optionally a flower patch worn into the ground by the pool.
-3. **Open Decal Brush** (in Stamp mode) → **Erase** rubs decal pixels back out.
+3. **Decal Brush** (in Stamp mode) → **Erase** rubs decal pixels back out.
 
 ## 5. The waterfall
 

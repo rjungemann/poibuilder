@@ -97,7 +97,7 @@ is the bleeding edge — nightly-quality, untested between commits.
   with [[btn:export::Export…]] and [[btn:docs::Documentation]]) is always
   available. See [Interface](interface.html#toolbar).
 - A floating overlay in the viewport (selection readout, params modal). Pin it with the PoiBuilder menu's [[btn:panel::Overlay Panel]]; recover it with [[btn:recover::Reset Panel Position]] if it leaves the screen.
-- A **Material & UV** dock, below the Inspector in a fresh layout (movable, floatable, or in the bottom panel — see [Interface](interface.html#docks)).
+- A **PoiBuilder** dock, below the Inspector in a fresh layout (movable, floatable, or in the bottom panel — see [Interface](interface.html#docks)).
 - A **UV Editor** bottom panel, opened from the PoiBuilder menu's [[btn:uv::UV Editor]] (or the UV button in Texture mode).
 - An **Export** dialog.
 

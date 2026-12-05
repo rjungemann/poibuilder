@@ -26,7 +26,7 @@ this version needs this version or newer to open its paint.)
 
 **Optimize Paint.** Maps painted with older versions (the v0.9.167 release and earlier)
 carry masks of up to 2048×2048 per face, which make the brush slow on big
-faces. The **Optimize Paint** button in the paint section shrinks the selected
+faces. The **Optimize Paint** button (the tools icon in Paint mode, beside Erase and Clear Layer) shrinks the selected
 meshes' oversized masks to the size the brush now uses — much faster painting,
 smaller scenes. Detail finer than the new mask texel is lost; it is one undo
 step, so try it and Ctrl+Z if a soft edge suffers.
@@ -48,13 +48,13 @@ The decal layer is paintable on its own, and it is the same layer stamps land in
 - **Brush → Color** paints a flat colour with the editor's colour picker (the ring wears the colour).
 - **Brush → Palette image** dabs the selected texture as pixels — how you touch up or extend a decal by hand.
 - **Erase** rubs either back out, including parts of a stamp.
-- Radius, softness and opacity behave as they do for splatting; the Stamp mode's *Open Decal Brush* button jumps straight to these controls.
+- Radius, softness and opacity behave as they do for splatting; the Stamp mode's *Decal Brush* button jumps straight to these controls.
 
-> [note] The **Brush** row belongs to the decal layer: **Paint into → Splat layers** always paints the selected palette texture into a layer's mask, so the row is disabled (and says so) while that target is chosen. **Palette image** is the default source.
+> [note] The **Brush** row belongs to the decal layer: **Into → Splat layers** always paints the selected palette texture into a layer's mask, so the row is disabled (and says so) while that target is chosen. **Palette image** is the default source.
 
 > [note] **Decal density is per face.** The decal image is cropped to the area you actually painted and holds 256 texels/m — until that area gets big: past the window's caps (4096 px per axis, 32 MB of texels) the density falls so the paint never has to be dropped, and a 60 m floor painted across 25 m lands around 130 texels/m. The overlay's readout says what the face you are hovering gives you (`Decal: 133 texels/m`), and a stamp on its own — a small painted span — always keeps the full density. Large painted *areas* belong in splat layers; the decal layer is for stickers and dabbed detail.
 
-**Clear Layer** (paint panel) clears the decal layer whenever the brush is pointed at Decal; **Clear Decal Layer** (stamp panel) wipes all of it at once. Every one of those actions is undoable.
+**Clear Layer** (Paint mode) clears the decal layer whenever the brush is pointed at Decal; **Clear Decals** (Stamp mode) wipes all of it at once. Every one of those actions is undoable.
 
 Retro export **bakes** stamps into unique tiles; unpainted tiles reuse the base texture. Modern `.glb` export either bakes the whole stack into per-face textures or ships it as data — see [Splatting in a modern .glb](modern-glb-splat.html).
 

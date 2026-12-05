@@ -1,4 +1,6 @@
-## PBMaterialDock — Material picker, UV mapping, texture splatting & stamping dock for PoiBuilder.
+## PBMaterialDock — the PoiBuilder dock: material picker, UV mapping, texture
+## splatting & stamping, sprite, shape and particle placement. Its tab reads
+## "PoiBuilder" (it was "Material & UV"; the saved layout key is unchanged).
 ##
 ## A native EditorDock (where the engine provides one): it opens below the
 ## Inspector by default and can be moved to any dock slot, floated, or put in
@@ -43,6 +45,16 @@ const THUMB_STEP := 8
 ## the same store the engine's own docks keep their per-project state in).
 const META_SECTION := "poibuilder_dock"
 
+## How each placement mode works. These were paragraphs under each mode's
+## controls; they are the second part of the mode tab's tooltip now (Shapes'
+## depends on the placement style: _refresh_shape_hint).
+const MODE_HELP := {
+	DockMode.PAINT: "Drag in the viewport to paint. Splat layers blend the selected palette texture into a layer's mask (the Brush picker does not apply there). Decal layer paints pixels 1:1 with the surface: the palette image, or a flat colour from the picker. Erase rubs either back out.",
+	DockMode.STAMP: "Click to paste the image as a decal (no dragging). It paints across every face it touches, overhanging an edge or wrapping a corner.",
+	DockMode.SPRITE: "Placement (always armed with the selected sprite):\n• Click a surface — places the selected sprite.\n• Drag horizontally (or wheel) — opens the texture carousel; release confirms.\n• Move the mouse up/down to raise, then click — then left/right to scale, click to finish.\n• Esc cancels the current placement. Click the Material tab to leave sprite mode.",
+	DockMode.PARTICLE: "Placement (always armed with the selected emitter):\n• Click a surface — a live emitter appears; mouse up/down lifts it off the surface, click locks.\n• Mouse left/right adjusts the particle count; wheel adjusts the particle size; click commits.\n• Fine tuning (speed, spread, additive, flipbook…): select the emitter and use Edit Emitter Properties in the overlay.\n• Flipbook (Sheet Columns/Rows) is for sprite sheets — a grid over a single-frame image samples it in slices.\n• Esc cancels the current placement. Click the Material tab to leave particle mode.",
+}
+
 ## Emitted when the mode row switches tabs. The plugin owns what each mode
 ## ARMS in the viewport (sprite placement, shape placement) and drives the
 ## in-scene mode banner; the dock only reflects and reports.
@@ -83,7 +95,16 @@ var _thumb_size: int = THUMB_DEFAULT
 var _horizontal_layout: bool = false
 # UI Nodes - Materials Section
 var _material_grid: HFlowContainer
+## The bottom line: what the active mode uses (the brush, the stamp, the armed
+## shape, the emitter and the map budget) over the selection. Each mode's
+## section had its own label for the first part.
 var _status_label: Label
+var _mode_status := ""
+var _selection_status := ""
+var _particle_budget_text := ""
+var _particle_over_budget := false
+## Mode button -> its tooltip without the how-to (MODE_HELP is appended).
+var _mode_tooltips: Dictionary = {}
 var _file_dialog: EditorFileDialog
 
 # UI Nodes - Sections Container
@@ -92,7 +113,6 @@ var _paint_tool_section: VBoxContainer
 var _stamp_tool_section: VBoxContainer
 var _opt_brush_source: OptionButton
 var _btn_brush_color: ColorPickerButton
-var _lbl_brush_source_hint: Label
 var _sprite_tool_section: VBoxContainer
 var _shape_tool_section: VBoxContainer
 var _particle_tool_section: VBoxContainer
@@ -102,20 +122,15 @@ var _active_sprite_drop_box: PanelContainer
 var _active_sprite_icon: TextureRect
 var _active_sprite_label: Label
 
-var _sprite_hint: Label
 
 # Shape Tool Controls
 var _shape_palette_grid: HFlowContainer
-var _shape_hint: Label
 var _opt_placement_style: OptionButton
 var _shape_card_buttons: Dictionary = {}  # StringName shape_id -> Button
 var _selected_shape_id: StringName = &"cube"
 static var _shape_preview_cache: Dictionary = {}  # StringName shape_id -> ImageTexture
 
 # Particle Tool Controls
-var _particle_active_label: Label
-var _particle_budget_label: Label
-var _particle_hint: Label
 # UV Controls
 var _btn_x2: Button
 var _btn_half: Button
@@ -126,8 +141,8 @@ var _spin_tiling_v: Range
 var _spin_offset_u: Range
 var _spin_offset_v: Range
 var _spin_angle: Range
-var _chk_flip_u: CheckBox
-var _chk_flip_v: CheckBox
+var _chk_flip_u: Button
+var _chk_flip_v: Button
 
 # Tint Controls
 var _color_picker: ColorPickerButton
@@ -144,21 +159,17 @@ var _lbl_scroll_speed: Label
 var _chk_animate_in_editor: CheckBox
 
 # Paint Tool Controls
-var _active_paint_label: Label
 var _spin_brush_radius: Range
 var _spin_brush_softness: Range
 var _spin_brush_opacity: Range
-var _chk_erase: CheckBox
+var _chk_erase: Button
 var _spin_paint_layer: Range
 var _btn_clear_layer: Button
 var _btn_optimize_paint: Button = null
 var _lbl_optimize_result: Label = null
 
 # Stamp Tool Controls
-var _active_stamp_label: Label
 var _opt_paint_target: OptionButton
-var _btn_clear_stamps: Button
-var _stamp_hint: Label
 var _spin_stamp_scale: Range
 var _spin_stamp_rotation: Range
 var _spin_stamp_opacity: Range
@@ -174,7 +185,7 @@ var _syncing: bool = false
 # ==============================================================================
 
 func _init() -> void:
-	name = "Material & UV"
+	name = "PoiBuilder"
 	# No hard floor: the content decides (see the size notes at the top).
 	custom_minimum_size = Vector2.ZERO
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -392,6 +403,11 @@ func _build_ui() -> void:
 		# (headless) the caption stays.
 		b.text = "" if b.icon != null else String(entry[1])
 		b.tooltip_text = "%s\n%s" % [entry[1], b.tooltip_text]
+		_mode_tooltips[b] = b.tooltip_text
+	_set_mode_help(_btn_mode_paint, MODE_HELP[DockMode.PAINT])
+	_set_mode_help(_btn_mode_stamp, MODE_HELP[DockMode.STAMP])
+	_set_mode_help(_btn_mode_sprite, MODE_HELP[DockMode.SPRITE])
+	_set_mode_help(_btn_mode_particle, MODE_HELP[DockMode.PARTICLE])
 	root_vbox.add_child(mode_row)
 	root_vbox.add_child(HSeparator.new())
 
@@ -415,12 +431,31 @@ func _build_ui() -> void:
 	palette_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_body.add_child(palette_box)
 
-	# 2. Materials & Textures Palette Section Header + Actions
+	# 2. Palette header: filter, card size, add, rescan — one row (the
+	# "Palette" title row above it said what the cards already show).
 	var mat_header := HBoxContainer.new()
-	var mat_title := Label.new()
-	mat_title.text = "Palette"
-	mat_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	mat_header.add_child(mat_title)
+	mat_header.name = "PaletteHeader"
+	_filter_edit = LineEdit.new()
+	_filter_edit.name = "PaletteFilter"
+	_filter_edit.placeholder_text = "Filter"
+	_filter_edit.clear_button_enabled = true
+	_filter_edit.right_icon = _editor_icon(["Search"])
+	_filter_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_filter_edit.custom_minimum_size = Vector2(40, 0)
+	_filter_edit.tooltip_text = "Show only palette cards whose name contains this text"
+	_filter_edit.text_changed.connect(func(_t: String): _apply_palette_filter())
+	mat_header.add_child(_filter_edit)
+	_thumb_slider = HSlider.new()
+	_thumb_slider.name = "ThumbnailSize"
+	_thumb_slider.min_value = THUMB_MIN
+	_thumb_slider.max_value = THUMB_MAX
+	_thumb_slider.step = THUMB_STEP
+	_thumb_slider.value = _thumb_size
+	_thumb_slider.custom_minimum_size = Vector2(48, 0)
+	_thumb_slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_thumb_slider.tooltip_text = "Card size (Ctrl+wheel over the palette)"
+	_thumb_slider.value_changed.connect(func(v: float): set_thumbnail_size(int(v)))
+	mat_header.add_child(_thumb_slider)
 
 	var btn_add := Button.new()
 	btn_add.name = "AddMaterialButton"
@@ -443,31 +478,6 @@ func _build_ui() -> void:
 	mat_header.add_child(btn_refresh)
 	palette_box.add_child(mat_header)
 
-	# Filter + card size (the FileSystem dock's pattern: filter box, size).
-	var view_row := HBoxContainer.new()
-	_filter_edit = LineEdit.new()
-	_filter_edit.name = "PaletteFilter"
-	_filter_edit.placeholder_text = "Filter"
-	_filter_edit.clear_button_enabled = true
-	_filter_edit.right_icon = _editor_icon(["Search"])
-	_filter_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_filter_edit.custom_minimum_size = Vector2(40, 0)
-	_filter_edit.tooltip_text = "Show only palette cards whose name contains this text"
-	_filter_edit.text_changed.connect(func(_t: String): _apply_palette_filter())
-	view_row.add_child(_filter_edit)
-	_thumb_slider = HSlider.new()
-	_thumb_slider.name = "ThumbnailSize"
-	_thumb_slider.min_value = THUMB_MIN
-	_thumb_slider.max_value = THUMB_MAX
-	_thumb_slider.step = THUMB_STEP
-	_thumb_slider.value = _thumb_size
-	_thumb_slider.custom_minimum_size = Vector2(56, 0)
-	_thumb_slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_thumb_slider.tooltip_text = "Card size (Ctrl+wheel over the palette)"
-	_thumb_slider.value_changed.connect(func(v: float): set_thumbnail_size(int(v)))
-	view_row.add_child(_thumb_slider)
-	palette_box.add_child(view_row)
-
 	# Material Cards — as tall as its cards; the body scroll scrolls it.
 	_material_grid = HFlowContainer.new()
 	_material_grid.name = "PaletteGrid"
@@ -479,223 +489,160 @@ func _build_ui() -> void:
 	tools_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_body.add_child(tools_vbox)
 
+	# Each mode's controls carry no heading or help paragraph: the selected tab
+	# names the mode, its tooltip holds the how-to (MODE_HELP), and the status
+	# line at the bottom says what is active (_refresh_status_line).
+
 	# =========================================================================
-	# Section A: Material & UV Controls (Visible in MATERIAL mode)
+	# Section A: Material mode — UV, Tint and Scrolling, each foldable
 	# =========================================================================
 	_uv_and_tint_section = VBoxContainer.new()
 	_uv_and_tint_section.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tools_vbox.add_child(_uv_and_tint_section)
 
-	var uv_title := Label.new()
-	uv_title.text = "Face UV Tiling"
-	_uv_and_tint_section.add_child(uv_title)
+	var uv := _fold(_uv_and_tint_section, "UV", "fold_uv", false)
+	var tiling_row := HBoxContainer.new()
+	_spin_tiling_u = _spin(0.01, 100.0, 0.01, 1.0, "", "Tiling U")
+	_spin_tiling_u.value_changed.connect(func(_v): _on_uv_property_changed())
+	tiling_row.add_child(_spin_tiling_u)
+	_spin_tiling_v = _spin(0.01, 100.0, 0.01, 1.0, "", "V")
+	_spin_tiling_v.value_changed.connect(func(_v): _on_uv_property_changed())
+	tiling_row.add_child(_spin_tiling_v)
+	uv.add_child(tiling_row)
 
-	# Quick Scale Row
+	var offset_row := HBoxContainer.new()
+	_spin_offset_u = _spin(-100.0, 100.0, 0.01, 0.0, "", "Offset U")
+	_spin_offset_u.value_changed.connect(func(_v): _on_uv_property_changed())
+	offset_row.add_child(_spin_offset_u)
+	_spin_offset_v = _spin(-100.0, 100.0, 0.01, 0.0, "", "V")
+	_spin_offset_v.value_changed.connect(func(_v): _on_uv_property_changed())
+	offset_row.add_child(_spin_offset_v)
+	uv.add_child(offset_row)
+
+	var angle_row := HBoxContainer.new()
+	_spin_angle = _spin(-360.0, 360.0, 1.0, 0.0, "°", "Angle")
+	_spin_angle.value_changed.connect(func(_v): _on_uv_property_changed())
+	angle_row.add_child(_spin_angle)
+	_chk_flip_u = _icon_toggle("FlipU", ["MirrorX"], "Flip U", "Flip U (mirror the texture horizontally)")
+	_chk_flip_u.toggled.connect(func(_b): _on_uv_property_changed())
+	angle_row.add_child(_chk_flip_u)
+	_chk_flip_v = _icon_toggle("FlipV", ["MirrorY"], "Flip V", "Flip V (mirror the texture vertically)")
+	_chk_flip_v.toggled.connect(func(_b): _on_uv_property_changed())
+	angle_row.add_child(_chk_flip_v)
+	uv.add_child(angle_row)
+
 	var quick_row := HBoxContainer.new()
 	_btn_x2 = Button.new()
-	_btn_x2.text = "x2"
+	_btn_x2.text = "×2"
 	_btn_x2.tooltip_text = "Double tiling frequency (x2)"
 	_btn_x2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_btn_x2.pressed.connect(func(): _scale_tiling(2.0))
 	quick_row.add_child(_btn_x2)
-
 	_btn_half = Button.new()
-	_btn_half.text = "/2"
+	_btn_half.text = "÷2"
 	_btn_half.tooltip_text = "Half tiling frequency (/2)"
 	_btn_half.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_btn_half.pressed.connect(func(): _scale_tiling(0.5))
 	quick_row.add_child(_btn_half)
-
 	_btn_reset_uv = Button.new()
-	_btn_reset_uv.text = "Reset (1m)"
+	_btn_reset_uv.text = "1 m"
 	_btn_reset_uv.tooltip_text = "Reset tiling to default 1x1 meter pattern"
 	_btn_reset_uv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_btn_reset_uv.pressed.connect(_on_reset_uv_pressed)
 	quick_row.add_child(_btn_reset_uv)
-	_uv_and_tint_section.add_child(quick_row)
-
-	# 45° Diagonal Button
 	_btn_diagonal = Button.new()
-	_btn_diagonal.text = "45° Diagonal Tiling (√2m)"
-	_btn_diagonal.tooltip_text = "Scale texture to grid diagonal (1.414m) at 45° angle, cleanly aligned for triangulated quads"
+	_btn_diagonal.text = "45°"
+	_btn_diagonal.tooltip_text = "45° Diagonal Tiling (√2m): scale texture to grid diagonal (1.414m) at 45° angle, cleanly aligned for triangulated quads"
+	_btn_diagonal.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_btn_diagonal.pressed.connect(_on_diagonal_pressed)
-	_uv_and_tint_section.add_child(_btn_diagonal)
+	quick_row.add_child(_btn_diagonal)
+	uv.add_child(quick_row)
 
-	# Grid of Manual UV Controls
-	var uv_grid := GridContainer.new()
-	uv_grid.columns = 2
-	uv_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-
-	uv_grid.add_child(_make_label("Tiling U:"))
-	_spin_tiling_u = _make_spinbox(0.01, 100.0, 0.01, 1.0)
-	_spin_tiling_u.value_changed.connect(func(_v): _on_uv_property_changed())
-	uv_grid.add_child(_spin_tiling_u)
-
-	uv_grid.add_child(_make_label("Tiling V:"))
-	_spin_tiling_v = _make_spinbox(0.01, 100.0, 0.01, 1.0)
-	_spin_tiling_v.value_changed.connect(func(_v): _on_uv_property_changed())
-	uv_grid.add_child(_spin_tiling_v)
-
-	uv_grid.add_child(_make_label("Offset U:"))
-	_spin_offset_u = _make_spinbox(-100.0, 100.0, 0.01, 0.0)
-	_spin_offset_u.value_changed.connect(func(_v): _on_uv_property_changed())
-	uv_grid.add_child(_spin_offset_u)
-
-	uv_grid.add_child(_make_label("Offset V:"))
-	_spin_offset_v = _make_spinbox(-100.0, 100.0, 0.01, 0.0)
-	_spin_offset_v.value_changed.connect(func(_v): _on_uv_property_changed())
-	uv_grid.add_child(_spin_offset_v)
-
-	uv_grid.add_child(_make_label("Angle:"))
-	_spin_angle = _make_spinbox(-360.0, 360.0, 1.0, 0.0, "°")
-	_spin_angle.value_changed.connect(func(_v): _on_uv_property_changed())
-	uv_grid.add_child(_spin_angle)
-
-	_uv_and_tint_section.add_child(uv_grid)
-
-	# Flips Row
-	var flip_row := HBoxContainer.new()
-	_chk_flip_u = CheckBox.new()
-	_chk_flip_u.text = "Flip U"
-	_chk_flip_u.toggled.connect(func(_b): _on_uv_property_changed())
-	flip_row.add_child(_chk_flip_u)
-
-	_chk_flip_v = CheckBox.new()
-	_chk_flip_v.text = "Flip V"
-	_chk_flip_v.toggled.connect(func(_b): _on_uv_property_changed())
-	flip_row.add_child(_chk_flip_v)
-	_uv_and_tint_section.add_child(flip_row)
-
-	_uv_and_tint_section.add_child(HSeparator.new())
-
-	# Face Tint Section
-	var tint_title := Label.new()
-	tint_title.text = "Face Tint"
-	_uv_and_tint_section.add_child(tint_title)
-
+	# Face tint and opacity. Opacity is the tint's alpha channel: in Godot it
+	# multiplies the texture through vertex_color_use_as_albedo; on PSP the
+	# same alpha byte rides the baked vertex colour and modulates the blended
+	# pass — but only when the material actually blends, so an opaque material
+	# is flipped to TRANSPARENCY_ALPHA (on a copy) the first time a face goes
+	# below 100%.
+	var tint := _fold(_uv_and_tint_section, "Tint", "fold_tint", false)
 	var tint_row := HBoxContainer.new()
 	_color_picker = ColorPickerButton.new()
-	_color_picker.text = "Color"
 	_color_picker.color = Color.WHITE
+	_color_picker.tooltip_text = "Face tint (vertex colour)"
 	_color_picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_color_picker.color_changed.connect(_on_tint_changed)
 	tint_row.add_child(_color_picker)
-
-	_btn_reset_tint = Button.new()
-	_btn_reset_tint.text = "Reset"
-	_btn_reset_tint.tooltip_text = "Reset face tint to white"
+	_btn_reset_tint = _icon_button("ResetTint", ["Reload"], "↺", "Reset face tint to white")
 	_btn_reset_tint.pressed.connect(func():
 		_color_picker.color = Color.WHITE
 		_on_tint_changed(Color.WHITE)
 	)
 	tint_row.add_child(_btn_reset_tint)
-	_uv_and_tint_section.add_child(tint_row)
-
-	# Face opacity: the tint's alpha channel. In Godot it multiplies the
-	# texture through vertex_color_use_as_albedo; on PSP the same alpha byte
-	# rides the baked vertex colour and modulates the blended pass — but only
-	# when the material actually blends, so an opaque material is flipped to
-	# TRANSPARENCY_ALPHA (on a copy) the first time a face goes below 100%.
-	var opacity_grid := GridContainer.new()
-	opacity_grid.columns = 2
-	opacity_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	opacity_grid.add_child(_make_label("Opacity:"))
-	_spin_face_opacity = _make_spinbox(0.0, 1.0, 0.01, 1.0)
+	_spin_face_opacity = _spin(0.0, 1.0, 0.01, 1.0, "", "Opacity")
 	_spin_face_opacity.tooltip_text = "Opacity of the selected faces (vertex alpha). Below 1 the face blends over what is behind it — on PSP that is a blended fill, so keep big soft surfaces deliberate."
 	_spin_face_opacity.value_changed.connect(_on_face_opacity_changed)
-	opacity_grid.add_child(_spin_face_opacity)
-	_uv_and_tint_section.add_child(opacity_grid)
-
-	var opacity_reset_row := HBoxContainer.new()
-	_btn_reset_opacity = Button.new()
-	_btn_reset_opacity.text = "Reset Opacity"
-	_btn_reset_opacity.tooltip_text = "Back to fully opaque (alpha 1.0). The material keeps its blend mode."
+	tint_row.add_child(_spin_face_opacity)
+	_btn_reset_opacity = _icon_button("ResetOpacity", ["Reload"], "↺", "Back to fully opaque (alpha 1.0). The material keeps its blend mode.")
 	_btn_reset_opacity.pressed.connect(func():
 		_spin_face_opacity.set_value_no_signal(1.0)
 		_on_face_opacity_changed(1.0)
 	)
-	opacity_reset_row.add_child(_btn_reset_opacity)
-	_uv_and_tint_section.add_child(opacity_reset_row)
+	tint_row.add_child(_btn_reset_opacity)
+	tint.add_child(tint_row)
 
-	# -------------------------------------------------------------------------
 	# Scrolling Texture (animated UV): the animation a retro engine can play
 	# without a shader or a texture flipbook. It is a MATERIAL property — the
 	# unit the retro exporters split meshes by — so applying it to a face whose
 	# material is shared with faces outside the selection duplicates the
 	# material rather than animating them too.
-	# -------------------------------------------------------------------------
-	_uv_and_tint_section.add_child(HSeparator.new())
-
-	var scroll_title := Label.new()
-	scroll_title.text = "Scrolling Texture (UV Animation)"
-	_uv_and_tint_section.add_child(scroll_title)
-
-	var scroll_grid := GridContainer.new()
-	scroll_grid.columns = 2
-	scroll_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-
-	scroll_grid.add_child(_make_label("Speed U:"))
-	_spin_scroll_u = _make_spinbox(-8.0, 8.0, 0.01, 0.0)
+	var scrolling := _fold(_uv_and_tint_section, "Scrolling", "fold_scrolling", true)
+	var speed_row := HBoxContainer.new()
+	_spin_scroll_u = _spin(-8.0, 8.0, 0.01, 0.0, "", "Speed U")
 	_spin_scroll_u.tooltip_text = "Horizontal scroll in texture repeats per second (negative = leftwards)"
 	_spin_scroll_u.value_changed.connect(func(_v): _refresh_scroll_label_from_selection())
-	scroll_grid.add_child(_spin_scroll_u)
-
-	scroll_grid.add_child(_make_label("Speed V:"))
-	_spin_scroll_v = _make_spinbox(-8.0, 8.0, 0.01, 0.0)
+	speed_row.add_child(_spin_scroll_u)
+	_spin_scroll_v = _spin(-8.0, 8.0, 0.01, 0.0, "", "V")
 	_spin_scroll_v.tooltip_text = "Vertical scroll in texture repeats per second (negative = downwards on a wall)"
 	_spin_scroll_v.value_changed.connect(func(_v): _refresh_scroll_label_from_selection())
-	scroll_grid.add_child(_spin_scroll_v)
-	_uv_and_tint_section.add_child(scroll_grid)
+	speed_row.add_child(_spin_scroll_v)
+	scrolling.add_child(speed_row)
 
 	_lbl_scroll_speed = Label.new()
 	_lbl_scroll_speed.add_theme_color_override("font_color", Color(0.6, 0.75, 0.85))
 	_lbl_scroll_speed.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_uv_and_tint_section.add_child(_lbl_scroll_speed)
+	scrolling.add_child(_lbl_scroll_speed)
 
 	var scroll_row := HBoxContainer.new()
 	_btn_scroll_apply = Button.new()
-	_btn_scroll_apply.text = "Apply Scroll"
+	_btn_scroll_apply.text = "Apply"
 	_btn_scroll_apply.tooltip_text = "Animate the selected faces' texture at this speed. Exported maps (and the PSP demo) scroll it live; the texture is kept out of the tile atlases so it can wrap."
 	_btn_scroll_apply.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_btn_scroll_apply.pressed.connect(_on_scroll_apply_pressed)
 	scroll_row.add_child(_btn_scroll_apply)
-
 	_btn_scroll_clear = Button.new()
 	_btn_scroll_clear.text = "Clear"
 	_btn_scroll_clear.tooltip_text = "Stop animating the selected faces' texture"
 	_btn_scroll_clear.pressed.connect(_on_scroll_clear_pressed)
 	scroll_row.add_child(_btn_scroll_clear)
-	_uv_and_tint_section.add_child(scroll_row)
+	scrolling.add_child(scroll_row)
 
 	_chk_animate_in_editor = CheckBox.new()
 	_chk_animate_in_editor.text = "Animate in Viewport"
 	_chk_animate_in_editor.tooltip_text = "When enabled, scrolling textures animate live in the 3D editor viewport while editing."
 	_chk_animate_in_editor.button_pressed = plugin.animate_scrolling_textures if plugin != null else true
 	_chk_animate_in_editor.toggled.connect(_on_animate_in_editor_toggled)
-	_uv_and_tint_section.add_child(_chk_animate_in_editor)
+	scrolling.add_child(_chk_animate_in_editor)
 
 	# =========================================================================
-	# Section B: Texture Paint Tool Controls (Visible in PAINT mode)
+	# Section B: Paint mode
 	# =========================================================================
 	_paint_tool_section = VBoxContainer.new()
 	_paint_tool_section.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_paint_tool_section.visible = false
 	tools_vbox.add_child(_paint_tool_section)
 
-	var paint_header := Label.new()
-	paint_header.text = "Paint Brush Settings"
-	_paint_tool_section.add_child(paint_header)
-
-	_active_paint_label = Label.new()
-	_active_paint_label.text = "Paint: (Select a palette card)"
-	_active_paint_label.add_theme_color_override("font_color", Color(0.2, 0.85, 1.0))
-	_paint_tool_section.add_child(_active_paint_label)
-
-	var paint_grid := GridContainer.new()
-	paint_grid.columns = 2
-	paint_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-
-	paint_grid.add_child(_make_label("Paint into:"))
+	var into_row := HBoxContainer.new()
+	into_row.add_child(_make_label("Into"))
 	_opt_paint_target = OptionButton.new()
 	_opt_paint_target.name = "PaintTargetSelector"
 	_opt_paint_target.add_item("Splat layers", PBPaintController.PaintTarget.SPLAT)
@@ -705,91 +652,79 @@ func _build_ui() -> void:
 		if paint_controller != null and not _syncing:
 			paint_controller.paint_target = idx as PBPaintController.PaintTarget
 	)
-	paint_grid.add_child(_opt_paint_target)
+	into_row.add_child(_opt_paint_target)
+	# (The layer spinner once went into a label/value grid with no label,
+	# landing in the label column and shifting every row after it.)
+	_spin_paint_layer = _spin(1, 8, 1, 1, "", "Layer")
+	_spin_paint_layer.tooltip_text = "The splat layer the brush paints (1-8)"
+	_spin_paint_layer.size_flags_horizontal = Control.SIZE_FILL
+	_spin_paint_layer.custom_minimum_size = Vector2(90, 0) * PBIcons.editor_scale()
+	_spin_paint_layer.value_changed.connect(func(v):
+		if paint_controller != null and not _syncing:
+			paint_controller.active_layer_idx = int(v)
+	)
+	into_row.add_child(_spin_paint_layer)
+	_paint_tool_section.add_child(into_row)
 
-	paint_grid.add_child(_make_label("Brush:"))
+	var brush_row := HBoxContainer.new()
+	brush_row.add_child(_make_label("Brush"))
 	_opt_brush_source = OptionButton.new()
 	_opt_brush_source.name = "BrushSourceSelector"
 	_opt_brush_source.add_item("Color", PBPaintController.BrushSource.COLOR)
 	_opt_brush_source.add_item("Palette image", PBPaintController.BrushSource.IMAGE)
-	_opt_brush_source.tooltip_text = "What the decal brush paints: a flat colour (with the picker below) or the palette image's pixels."
+	_opt_brush_source.tooltip_text = "What the decal brush paints: a flat colour (with the picker beside it) or the palette image's pixels."
 	_opt_brush_source.item_selected.connect(func(idx: int):
 		if paint_controller != null and not _syncing:
 			paint_controller.brush_source = idx as PBPaintController.BrushSource
 	)
-	paint_grid.add_child(_opt_brush_source)
-
-	paint_grid.add_child(_make_label("Colour:"))
+	brush_row.add_child(_opt_brush_source)
 	_btn_brush_color = ColorPickerButton.new()
 	_btn_brush_color.name = "BrushColorPicker"
 	_btn_brush_color.edit_alpha = true
-	_btn_brush_color.custom_minimum_size = Vector2(0, 20)
+	_btn_brush_color.custom_minimum_size = Vector2(56, 0) * PBIcons.editor_scale()
 	_btn_brush_color.tooltip_text = "The decal brush's colour"
 	_btn_brush_color.color_changed.connect(func(c: Color):
 		if paint_controller != null and not _syncing:
 			paint_controller.brush_color = c
 	)
-	paint_grid.add_child(_btn_brush_color)
+	brush_row.add_child(_btn_brush_color)
+	_paint_tool_section.add_child(brush_row)
 
-	paint_grid.add_child(_make_label("Radius:"))
-	_spin_brush_radius = _make_spinbox(0.02, 10.0, 0.01, 0.5, "m")
+	var radius_row := HBoxContainer.new()
+	_spin_brush_radius = _spin(0.02, 10.0, 0.01, 0.5, "m", "Radius")
 	_spin_brush_radius.value_changed.connect(func(v):
 		if paint_controller != null and not _syncing:
 			paint_controller.brush_radius = v
 	)
-	paint_grid.add_child(_spin_brush_radius)
-
-	paint_grid.add_child(_make_label("Softness:"))
-	_spin_brush_softness = _make_spinbox(0.0, 1.0, 0.005, 0.5)
+	radius_row.add_child(_spin_brush_radius)
+	_spin_brush_softness = _spin(0.0, 1.0, 0.005, 0.5, "", "Softness")
 	_spin_brush_softness.value_changed.connect(func(v):
 		if paint_controller != null and not _syncing:
 			paint_controller.brush_softness = v
 	)
-	paint_grid.add_child(_spin_brush_softness)
+	radius_row.add_child(_spin_brush_softness)
+	_paint_tool_section.add_child(radius_row)
 
-	paint_grid.add_child(_make_label("Opacity:"))
-	_spin_brush_opacity = _make_spinbox(0.01, 1.0, 0.005, 1.0)
+	var opacity_row := HBoxContainer.new()
+	_spin_brush_opacity = _spin(0.01, 1.0, 0.005, 1.0, "", "Opacity")
 	_spin_brush_opacity.value_changed.connect(func(v):
 		if paint_controller != null and not _syncing:
 			paint_controller.brush_opacity = v
 	)
-	paint_grid.add_child(_spin_brush_opacity)
-	# (The layer spinner once went into the grid with no label, landing in
-	# the label column and shifting every row after it.)
-	paint_grid.add_child(_make_label("Layer:"))
-	_spin_paint_layer = _make_spinbox(1, 8, 1, 1)
-	_spin_paint_layer.value_changed.connect(func(v):
-		if paint_controller != null and not _syncing:
-			paint_controller.active_layer_idx = int(v)
-	)
-	paint_grid.add_child(_spin_paint_layer)
-
-	_paint_tool_section.add_child(paint_grid)
-
-	var paint_action_row := HBoxContainer.new()
-	_chk_erase = CheckBox.new()
-	_chk_erase.text = "Erase (Subtract)"
-	_chk_erase.tooltip_text = "When enabled, the brush erases up to the Opacity amount per stroke on the active layer mask"
+	opacity_row.add_child(_spin_brush_opacity)
+	_chk_erase = _icon_toggle("Erase", ["Eraser", "Remove"], "Erase", "Erase (subtract): the brush removes up to the Opacity amount per stroke on the active layer mask")
 	_chk_erase.toggled.connect(func(b):
 		if paint_controller != null and not _syncing:
 			paint_controller.erase_mode = b
 	)
-	paint_action_row.add_child(_chk_erase)
-
-	_btn_clear_layer = Button.new()
-	_btn_clear_layer.text = "Clear Layer"
-	_btn_clear_layer.tooltip_text = "Clears alpha mask for current layer on selected face"
+	opacity_row.add_child(_chk_erase)
+	_btn_clear_layer = _icon_button("ClearLayer", ["Clear"], "Clear", "Clear Layer: clears the alpha mask for the current layer on the selected face")
 	_btn_clear_layer.pressed.connect(_on_clear_layer_pressed)
-	paint_action_row.add_child(_btn_clear_layer)
-	_paint_tool_section.add_child(paint_action_row)
-
-	var optimize_row := HBoxContainer.new()
-	_btn_optimize_paint = Button.new()
-	_btn_optimize_paint.text = "Optimize Paint"
-	_btn_optimize_paint.tooltip_text = "Shrinks the selected meshes' oversized splat masks (older versions painted them at up to 2048x2048) to the current live size: faster painting, smaller scenes. Fine detail below the new texel size is lost — undo brings it back."
+	opacity_row.add_child(_btn_clear_layer)
+	_btn_optimize_paint = _icon_button("OptimizePaint", ["Tools"], "Optimize", "Optimize Paint: shrinks the selected meshes' oversized splat masks (older versions painted them at up to 2048x2048) to the current live size: faster painting, smaller scenes. Fine detail below the new texel size is lost — undo brings it back.")
 	_btn_optimize_paint.pressed.connect(_on_optimize_paint_pressed)
-	optimize_row.add_child(_btn_optimize_paint)
-	_paint_tool_section.add_child(optimize_row)
+	opacity_row.add_child(_btn_optimize_paint)
+	_paint_tool_section.add_child(opacity_row)
 	# The result readout ("3 mask(s): 4.0 MB -> 0.1 MB") wraps on its own
 	# line: in the button's row it set the whole dock's minimum width.
 	_lbl_optimize_result = Label.new()
@@ -797,37 +732,15 @@ func _build_ui() -> void:
 	_lbl_optimize_result.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_paint_tool_section.add_child(_lbl_optimize_result)
 
-	var paint_hint := Label.new()
-	paint_hint.text = "LMB drag in the viewport to paint. 'Splat layers' blends the selected palette texture into a layer's mask (the source picker above does not apply there). 'Decal layer' paints pixels 1:1 with the surface — the palette image, or a flat colour with the picker; Erase rubs either back out."
-	_lbl_brush_source_hint = paint_hint
-	paint_hint.add_theme_color_override("font_color", Color(0.65, 0.75, 0.85))
-	paint_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_paint_tool_section.add_child(paint_hint)
-
 	# =========================================================================
-	# Section C: Stamp Tool Controls (Visible in STAMP mode)
+	# Section C: Stamp mode
 	# =========================================================================
 	_stamp_tool_section = VBoxContainer.new()
 	_stamp_tool_section.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_stamp_tool_section.visible = false
 	tools_vbox.add_child(_stamp_tool_section)
 
-	var stamp_header := Label.new()
-	stamp_header.text = "Stamp Tool Settings"
-	_stamp_tool_section.add_child(stamp_header)
-
-	_active_stamp_label = Label.new()
-	_active_stamp_label.text = "Stamp: (Select a palette card)"
-	_active_stamp_label.add_theme_color_override("font_color", Color(1.0, 0.85, 0.2))
-	_stamp_tool_section.add_child(_active_stamp_label)
-
-	var stamp_grid := GridContainer.new()
-	stamp_grid.columns = 2
-	stamp_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-
-	stamp_grid.add_child(_make_label("Scale:"))
-	var scale_box := HBoxContainer.new()
-	scale_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var stamp_scale_row := HBoxContainer.new()
 	var btn_scale_dn := Button.new()
 	btn_scale_dn.text = "-"
 	btn_scale_dn.tooltip_text = "Scale Down"
@@ -835,13 +748,13 @@ func _build_ui() -> void:
 		if paint_controller != null:
 			paint_controller.stamp_scale = clampf(paint_controller.stamp_scale / 1.1, 0.05, 50.0)
 	)
-	scale_box.add_child(btn_scale_dn)
-	_spin_stamp_scale = _make_spinbox(0.05, 50.0, 0.01, 1.0, "m")
+	stamp_scale_row.add_child(btn_scale_dn)
+	_spin_stamp_scale = _spin(0.05, 50.0, 0.01, 1.0, "m", "Width")
 	_spin_stamp_scale.value_changed.connect(func(v):
 		if paint_controller != null and not _syncing:
 			paint_controller.stamp_scale = v
 	)
-	scale_box.add_child(_spin_stamp_scale)
+	stamp_scale_row.add_child(_spin_stamp_scale)
 	var btn_scale_up := Button.new()
 	btn_scale_up.text = "+"
 	btn_scale_up.tooltip_text = "Scale Up"
@@ -849,12 +762,10 @@ func _build_ui() -> void:
 		if paint_controller != null:
 			paint_controller.stamp_scale = clampf(paint_controller.stamp_scale * 1.1, 0.05, 50.0)
 	)
-	scale_box.add_child(btn_scale_up)
-	stamp_grid.add_child(scale_box)
+	stamp_scale_row.add_child(btn_scale_up)
+	_stamp_tool_section.add_child(stamp_scale_row)
 
-	stamp_grid.add_child(_make_label("Rotation:"))
-	var rot_box := HBoxContainer.new()
-	rot_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var stamp_rot_row := HBoxContainer.new()
 	var btn_rot_ccw := Button.new()
 	btn_rot_ccw.text = "↺"
 	btn_rot_ccw.tooltip_text = "Rotate CCW -15°"
@@ -862,13 +773,13 @@ func _build_ui() -> void:
 		if paint_controller != null:
 			paint_controller.stamp_rotation = wrapf(paint_controller.stamp_rotation - 15.0, 0.0, 360.0)
 	)
-	rot_box.add_child(btn_rot_ccw)
-	_spin_stamp_rotation = _make_spinbox(0.0, 360.0, 1.0, 0.0, "°")
+	stamp_rot_row.add_child(btn_rot_ccw)
+	_spin_stamp_rotation = _spin(0.0, 360.0, 1.0, 0.0, "°", "Rotation")
 	_spin_stamp_rotation.value_changed.connect(func(v):
 		if paint_controller != null and not _syncing:
 			paint_controller.stamp_rotation = v
 	)
-	rot_box.add_child(_spin_stamp_rotation)
+	stamp_rot_row.add_child(_spin_stamp_rotation)
 	var btn_rot_cw := Button.new()
 	btn_rot_cw.text = "↻"
 	btn_rot_cw.tooltip_text = "Rotate CW +15°"
@@ -876,65 +787,57 @@ func _build_ui() -> void:
 		if paint_controller != null:
 			paint_controller.stamp_rotation = wrapf(paint_controller.stamp_rotation + 15.0, 0.0, 360.0)
 	)
-	rot_box.add_child(btn_rot_cw)
-	stamp_grid.add_child(rot_box)
+	stamp_rot_row.add_child(btn_rot_cw)
+	_stamp_tool_section.add_child(stamp_rot_row)
 
-	stamp_grid.add_child(_make_label("Opacity:"))
-	_spin_stamp_opacity = _make_spinbox(0.01, 1.0, 0.005, 1.0)
+	_spin_stamp_opacity = _spin(0.01, 1.0, 0.005, 1.0, "", "Opacity")
 	_spin_stamp_opacity.value_changed.connect(func(v):
 		if paint_controller != null and not _syncing:
 			paint_controller.stamp_opacity = v
 	)
-	stamp_grid.add_child(_spin_stamp_opacity)
-	_stamp_tool_section.add_child(stamp_grid)
+	_stamp_tool_section.add_child(_spin_stamp_opacity)
 
+	var stamp_actions := HBoxContainer.new()
 	var btn_clear_stamps := Button.new()
-	btn_clear_stamps.text = "Clear Decal Layer"
+	btn_clear_stamps.text = "Clear Decals"
 	btn_clear_stamps.tooltip_text = "Erases every stamp and painted decal pixel on the active mesh's decal layers (undoable)"
+	btn_clear_stamps.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	btn_clear_stamps.pressed.connect(_on_clear_all_stamps_pressed)
-	_stamp_tool_section.add_child(btn_clear_stamps)
-
-	_stamp_hint = Label.new()
-	_stamp_hint.text = "Click to paste the image as a decal (no dragging).\nIt paints across every face it touches — overhanging an edge or wrapping a corner."
-	_stamp_hint.add_theme_color_override("font_color", Color(0.65, 0.75, 0.85))
-	_stamp_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_stamp_tool_section.add_child(_stamp_hint)
-
+	stamp_actions.add_child(btn_clear_stamps)
 	# Stamps and the brush write into the SAME pixels, so the erase path lives
 	# in the Paint tab — hand the user straight to it instead of describing it.
 	var btn_erase_hint := Button.new()
 	btn_erase_hint.name = "OpenDecalBrushButton"
-	btn_erase_hint.text = "Open Decal Brush (erase / paint)"
+	btn_erase_hint.text = "Decal Brush"
 	btn_erase_hint.tooltip_text = "Switches to the Paint tab with the brush pointed at the Decal layer: paint the brush colour, dab the palette image, or erase parts of a stamp."
+	btn_erase_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	btn_erase_hint.pressed.connect(_on_open_decal_brush_pressed)
-	_stamp_tool_section.add_child(btn_erase_hint)
+	stamp_actions.add_child(btn_erase_hint)
+	_stamp_tool_section.add_child(stamp_actions)
 
 	# =========================================================================
-	# Section D: Sprite Tool Controls (Visible in SPRITE mode)
+	# Section D: Sprite mode — the drop box shows the active sprite
 	# =========================================================================
 	_sprite_tool_section = VBoxContainer.new()
 	_sprite_tool_section.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_sprite_tool_section.visible = false
 	tools_vbox.add_child(_sprite_tool_section)
 
-	var sprite_header := Label.new()
-	sprite_header.text = "Billboard Sprite Settings"
-	_sprite_tool_section.add_child(sprite_header)
-
-	# Active Sprite drop box / card
+	var ed_scale := PBIcons.editor_scale()
 	_active_sprite_drop_box = PBSpriteDropBox.new()
 	_active_sprite_drop_box.dock = self
 	_active_sprite_drop_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_active_sprite_drop_box.custom_minimum_size = Vector2(0, 68)
+	_active_sprite_drop_box.custom_minimum_size = Vector2(0, 52) * ed_scale
+	_active_sprite_drop_box.tooltip_text = "The active sprite. Drop an image here from the FileSystem dock, or click a palette card."
 	var db_style := StyleBoxFlat.new()
 	db_style.bg_color = Color(0.12, 0.15, 0.20, 0.95)
-	db_style.set_corner_radius_all(6)
+	db_style.set_corner_radius_all(roundi(6 * ed_scale))
 	db_style.set_border_width_all(1)
 	db_style.border_color = Color(0.2, 0.85, 1.0, 0.7)
-	db_style.content_margin_left = 8
-	db_style.content_margin_right = 8
-	db_style.content_margin_top = 6
-	db_style.content_margin_bottom = 6
+	db_style.content_margin_left = 8 * ed_scale
+	db_style.content_margin_right = 8 * ed_scale
+	db_style.content_margin_top = 4 * ed_scale
+	db_style.content_margin_bottom = 4 * ed_scale
 	_active_sprite_drop_box.add_theme_stylebox_override("panel", db_style)
 
 	var db_hbox := HBoxContainer.new()
@@ -943,57 +846,31 @@ func _build_ui() -> void:
 	_active_sprite_drop_box.add_child(db_hbox)
 
 	_active_sprite_icon = TextureRect.new()
-	_active_sprite_icon.custom_minimum_size = Vector2(56, 56)
+	_active_sprite_icon.custom_minimum_size = Vector2(44, 44) * ed_scale
 	_active_sprite_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_active_sprite_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_active_sprite_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	db_hbox.add_child(_active_sprite_icon)
 
-	var db_vbox := VBoxContainer.new()
-	db_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	db_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	db_vbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	db_hbox.add_child(db_vbox)
-
+	# The editor's own text size (it was a fixed 12 px, tiny at 175 %).
 	_active_sprite_label = Label.new()
-	_active_sprite_label.text = "Active: (Click card below or drop image here)"
+	_active_sprite_label.text = "Drop an image or click a card"
 	_active_sprite_label.add_theme_color_override("font_color", Color(1.0, 0.88, 0.2))
-	_active_sprite_label.add_theme_font_size_override("font_size", 12)
+	_active_sprite_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_active_sprite_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_active_sprite_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_active_sprite_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	db_vbox.add_child(_active_sprite_label)
-
-	var db_sub := Label.new()
-	db_sub.text = "Drop image from FileSystem or click palette card"
-	db_sub.add_theme_color_override("font_color", Color(0.65, 0.75, 0.85))
-	db_sub.add_theme_font_size_override("font_size", 10)
-	db_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	db_vbox.add_child(db_sub)
+	db_hbox.add_child(_active_sprite_label)
 
 	_sprite_tool_section.add_child(_active_sprite_drop_box)
 
-	# Always-armed placement: the mode row arms the tool, the palette card is
-	# the sprite. No "Place" button — the viewport click IS the placement.
-	_sprite_hint = Label.new()
-	_sprite_hint.text = "Placement (always armed with the selected sprite):\n" \
-		+ "• Click a surface — places the selected sprite.\n" \
-		+ "• Drag horizontally (or wheel) — opens the texture carousel; release confirms.\n" \
-		+ "• Move the mouse up/down to raise, then click — then left/right to scale, click to finish.\n" \
-		+ "• Esc cancels the current placement. Click the Material mode button to exit sprite mode."
-	_sprite_hint.add_theme_color_override("font_color", Color(0.65, 0.75, 0.85))
-	_sprite_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_sprite_tool_section.add_child(_sprite_hint)
-
 	# =========================================================================
-	# Section E: Shape Placement Controls (Visible in SHAPE mode)
+	# Section E: Shapes mode
 	# =========================================================================
 	_shape_tool_section = VBoxContainer.new()
 	_shape_tool_section.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_shape_tool_section.visible = false
 	tools_vbox.add_child(_shape_tool_section)
-
-	var shape_header := Label.new()
-	shape_header.text = "Shape Palette"
-	_shape_tool_section.add_child(shape_header)
 
 	# As tall as its cards, like the material palette (no scroll of its own).
 	_shape_palette_grid = HFlowContainer.new()
@@ -1007,7 +884,7 @@ func _build_ui() -> void:
 	# How the base is drawn — the same value as Editor Settings >
 	# PoiBuilder > Creation > Placement Style (the plugin owns the setting).
 	var placement_row := HBoxContainer.new()
-	placement_row.add_child(_make_label("Placement:"))
+	placement_row.add_child(_make_label("Placement"))
 	_opt_placement_style = OptionButton.new()
 	_opt_placement_style.name = "PlacementStyleSelector"
 	_opt_placement_style.add_item("Drag Base", PBShapeCreator.PlacementStyle.DRAG)
@@ -1024,49 +901,20 @@ func _build_ui() -> void:
 	if plugin != null and plugin.get("shape_creator") != null:
 		_opt_placement_style.select(_opt_placement_style.get_item_index(int(plugin.shape_creator.placement_style)))
 
-	_shape_hint = Label.new()
-	_shape_hint.add_theme_color_override("font_color", Color(0.65, 0.75, 0.85))
-	_shape_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_shape_tool_section.add_child(_shape_hint)
 	_refresh_shape_hint()
 
 	# =========================================================================
-	# Section F: Particle Placement Controls (Visible in PARTICLE mode)
+	# Section F: Particles mode — the active emitter and the map budget are
+	# in the status line
 	# =========================================================================
 	_particle_tool_section = VBoxContainer.new()
 	_particle_tool_section.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_particle_tool_section.visible = false
 	tools_vbox.add_child(_particle_tool_section)
 
-	var particle_header := Label.new()
-	particle_header.text = "Particle Palette"
-	_particle_tool_section.add_child(particle_header)
-
-	_particle_active_label = Label.new()
-	_particle_active_label.text = "Emitter: (Select a palette card)"
-	_particle_active_label.add_theme_color_override("font_color", Color(1.0, 0.85, 0.2))
-	_particle_active_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_particle_tool_section.add_child(_particle_active_label)
-
-	_particle_budget_label = Label.new()
-	_particle_budget_label.text = ""
-	_particle_budget_label.add_theme_color_override("font_color", Color(0.6, 0.75, 0.85))
-	_particle_budget_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_particle_tool_section.add_child(_particle_budget_label)
-
-	_particle_hint = Label.new()
-	_particle_hint.text = "Placement (always armed with the selected emitter):\n" \
-		+ "• Click a surface — a live emitter appears; mouse up/down lifts it off the surface, click locks.\n" \
-		+ "• Mouse left/right adjusts the particle count; wheel adjusts the particle size; click commits.\n" \
-		+ "• Fine tuning (speed, spread, additive, flipbook…): select the emitter and use Edit Emitter Properties in the overlay.\n" \
-		+ "• Flipbook (Sheet Columns/Rows) is for sprite sheets — a grid over a single-frame image samples it in slices.\n" \
-		+ "• Esc cancels the current placement. Click the Material mode button to exit particle mode."
-	_particle_hint.add_theme_color_override("font_color", Color(0.65, 0.75, 0.85))
-	_particle_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_particle_tool_section.add_child(_particle_hint)
-
 	# Status / Selection feedback
 	_status_label = Label.new()
+	_status_label.name = "StatusLine"
 	_status_label.text = "Select a face to edit UVs / Material"
 	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_status_label.add_theme_color_override("font_color", Color(0.7, 0.7, 0.7))
@@ -1134,30 +982,48 @@ func _set_dock_mode(new_mode: DockMode) -> void:
 	sync_selection()
 	dock_mode_changed.emit(new_mode)
 
+## What the active mode is using, for the status line ("Paint:
+## waterfall_core.png (Layer 1)" and the like were labels in each section).
 func _update_tool_labels() -> void:
-	if _active_paint_label != null:
-		if paint_controller == null:
-			_active_paint_label.text = "Paint: (Select a palette card)"
-		elif paint_controller.paint_target == PBPaintController.PaintTarget.DECAL \
-				and paint_controller.brush_source == PBPaintController.BrushSource.COLOR:
-			_active_paint_label.text = "Decal brush: colour #%s" % paint_controller.brush_color.to_html(false)
-		elif paint_controller.paint_texture != null:
-			var tex_name := paint_controller.paint_texture.resource_path.get_file()
-			if tex_name.is_empty():
-				tex_name = "Texture"
-			_active_paint_label.text = "Paint: %s (Layer %d)" % [tex_name, paint_controller.active_layer_idx]
-		else:
-			_active_paint_label.text = "Paint: (Select a palette card)"
+	_mode_status = ""
+	match dock_mode:
+		DockMode.PAINT:
+			if paint_controller == null:
+				pass
+			elif paint_controller.paint_target == PBPaintController.PaintTarget.DECAL \
+					and paint_controller.brush_source == PBPaintController.BrushSource.COLOR:
+				_mode_status = "Decal brush · colour #%s" % paint_controller.brush_color.to_html(false)
+			elif paint_controller.paint_texture != null:
+				_mode_status = "Brush · %s · layer %d" % [_file_name(paint_controller.paint_texture), paint_controller.active_layer_idx]
+			else:
+				_mode_status = "Pick a palette card to paint with"
+		DockMode.STAMP:
+			if paint_controller != null and paint_controller.stamp_texture != null:
+				_mode_status = "Stamp · %s · %.2f m wide, %d°" % [_file_name(paint_controller.stamp_texture),
+					paint_controller.stamp_scale, int(paint_controller.stamp_rotation)]
+			else:
+				_mode_status = "Pick a palette card to stamp"
+		DockMode.SPRITE:
+			if sprite_placer != null and sprite_placer.last_texture != null:
+				var tex := sprite_placer.last_texture
+				_mode_status = "Sprite · %s (%dx%d)" % [_file_name(tex), tex.get_width(), tex.get_height()]
+			else:
+				_mode_status = "Pick a palette card or drop an image"
+		DockMode.SHAPE:
+			var edge := _opt_placement_style != null \
+				and _opt_placement_style.get_selected_id() == PBShapeCreator.PlacementStyle.EDGE
+			_mode_status = "%s · %s" % [String(_selected_shape_id).capitalize(),
+				"click a start point, then the first edge's end" if edge else "drag a base on any surface"]
+		DockMode.PARTICLE:
+			if particle_placer != null and particle_placer.last_texture != null:
+				_mode_status = "Emitter · %s%s" % [_file_name(particle_placer.last_texture),
+					" (additive)" if float(particle_placer.last_values.get("additive", 1.0)) > 0.5 else " (blended)"]
+			else:
+				_mode_status = "Pick a particle texture"
+			if not _particle_budget_text.is_empty():
+				_mode_status += "\n" + _particle_budget_text
 
-	if _active_stamp_label != null:
-		if paint_controller != null and paint_controller.stamp_texture != null:
-			var tex_name := paint_controller.stamp_texture.resource_path.get_file()
-			if tex_name.is_empty():
-				tex_name = "Texture"
-			_active_stamp_label.text = "Stamp: %s (%.2fm wide, %d°)" % [tex_name, paint_controller.stamp_scale, int(paint_controller.stamp_rotation)]
-		else:
-			_active_stamp_label.text = "Stamp: (Select a palette card)"
-
+	# The sprite drop box shows the active sprite itself.
 	if _active_sprite_label != null:
 		if sprite_placer != null and sprite_placer.last_texture != null:
 			var tex := sprite_placer.last_texture
@@ -1165,15 +1031,32 @@ func _update_tool_labels() -> void:
 			if _active_sprite_icon != null:
 				_active_sprite_icon.texture = tex
 		else:
-			_active_sprite_label.text = "Active: (Click card below or drop image here)"
+			_active_sprite_label.text = "Drop an image or click a card"
+	_refresh_status_line()
 
-	if _particle_active_label != null:
-		if particle_placer != null and particle_placer.last_texture != null:
-			_particle_active_label.text = "Emitter: %s%s" % [
-				particle_placer.last_texture.resource_path.get_file(),
-				" (additive)" if float(particle_placer.last_values.get("additive", 1.0)) > 0.5 else " (blended)"]
-		else:
-			_particle_active_label.text = "Emitter: (Select a palette card)"
+static func _file_name(tex: Texture2D) -> String:
+	var file := tex.resource_path.get_file()
+	return file if not file.is_empty() else "Texture"
+
+## The status line: the mode's line(s), then the selection. Orange while the
+## map is over its particle budget.
+func _refresh_status_line() -> void:
+	if _status_label == null:
+		return
+	var lines: PackedStringArray = []
+	if not _mode_status.is_empty():
+		lines.append(_mode_status)
+	if not _selection_status.is_empty():
+		lines.append(_selection_status)
+	_status_label.text = "\n".join(lines)
+	var warn := dock_mode == DockMode.PARTICLE and _particle_over_budget
+	_status_label.add_theme_color_override("font_color", Color(1.0, 0.6, 0.3) if warn else Color(0.7, 0.7, 0.7))
+
+## A mode tab's tooltip: its name and summary, then how the mode works.
+func _set_mode_help(button: Button, help: String) -> void:
+	if button == null or not _mode_tooltips.has(button):
+		return
+	button.tooltip_text = "%s\n\n%s" % [_mode_tooltips[button], help]
 
 
 # ==============================================================================
@@ -1192,16 +1075,17 @@ func sync_placement_style(style: int) -> void:
 	_syncing = false
 	_refresh_shape_hint()
 
+## How shape placement works, in the Shapes tab's tooltip (it was a paragraph
+## under the controls); it follows the placement style.
 func _refresh_shape_hint() -> void:
-	if _shape_hint == null:
-		return
 	var edge := _opt_placement_style != null \
 		and _opt_placement_style.get_selected_id() == PBShapeCreator.PlacementStyle.EDGE
 	var how := "• Click a start point, then click the end of the first edge — any angle; it sets the shape's rotation. Pull out the depth and click (Shift: square), then the height and click.\n" if edge \
 		else "• Drag on any surface to draw the shape's base, move to set its height, click to confirm.\n"
-	_shape_hint.text = "Placement (always armed with the selected shape):\n" + how \
+	_set_mode_help(_btn_mode_shape, "Placement (always armed with the selected shape):\n" + how \
 		+ "• The selected shape stays armed — keep placing, or pick another card to switch.\n" \
-		+ "• Esc cancels the current placement. Click the Material mode button to exit shape mode."
+		+ "• Esc cancels the current placement. Click the Material tab to leave shape mode.")
+	_update_tool_labels()
 
 static func shape_palette_ids() -> Array[StringName]:
 	var out: Array[StringName] = []
@@ -1431,18 +1315,15 @@ func _select_particle_material(mat: Material) -> void:
 
 ## Budget line under the emitter label; refreshes after placement too.
 func _refresh_particle_labels() -> void:
-	if _particle_budget_label == null:
-		return
-	if particle_placer == null:
-		_particle_budget_label.text = ""
-		return
-	var root: Node = null
-	if plugin != null and plugin.has_method("get_editor_interface"):
-		root = plugin.get_editor_interface().get_edited_scene_root()
-	_particle_budget_label.text = PBParticleParams.budget_readout(root)
-	var over := PBParticleParams.total_amount(root) > PBParticleParams.MAP_BUDGET
-	_particle_budget_label.add_theme_color_override("font_color",
-		Color(1.0, 0.6, 0.3) if over else Color(0.6, 0.75, 0.85))
+	_particle_budget_text = ""
+	_particle_over_budget = false
+	if particle_placer != null:
+		var root: Node = null
+		if plugin != null and plugin.has_method("get_editor_interface"):
+			root = plugin.get_editor_interface().get_edited_scene_root()
+		_particle_budget_text = PBParticleParams.budget_readout(root)
+		_particle_over_budget = PBParticleParams.total_amount(root) > PBParticleParams.MAP_BUDGET
+	_update_tool_labels()
 
 ## Auto-select on entering the tab WITHOUT the generic fallback: a
 ## non-particle texture (checkerboard) as an "emitter" is noise, and an empty
@@ -1972,14 +1853,15 @@ func sync_selection() -> void:
 			var fi: int = sel_faces[0]
 			if fi >= 0 and fi < mesh.pb_mesh_data.faces.size():
 				first_face = mesh.pb_mesh_data.faces[fi]
-			_status_label.text = "%d face(s) selected on %s" % [sel_faces.size(), mesh.name]
+			_selection_status = "%d face(s) selected on %s" % [sel_faces.size(), mesh.name]
 		elif editor.tool_mode == PBEditor.SelectMode.OBJECT:
 			has_selection = true
-			_status_label.text = "Object %s selected (materials apply to all faces)" % mesh.name
+			_selection_status = "Object %s selected (materials apply to all faces)" % mesh.name
 		else:
-			_status_label.text = "No faces selected on %s" % mesh.name
+			_selection_status = "No faces selected on %s" % mesh.name
 	else:
-		_status_label.text = "No PBMesh selected"
+		_selection_status = "No PBMesh selected"
+	_refresh_status_line()
 
 	# Enable / disable UV controls
 	_btn_x2.disabled = not has_selection
@@ -2456,6 +2338,45 @@ func _make_label(text: String) -> Label:
 	var l := Label.new()
 	l.text = text
 	return l
+
+## A spin slider with its name inside the field (the Inspector's style), in
+## place of a label column.
+func _spin(min_val: float, max_val: float, step_val: float, default_val: float, suffix_str: String, label_text: String) -> Range:
+	var r := _make_spinbox(min_val, max_val, step_val, default_val, suffix_str)
+	if r is EditorSpinSlider:
+		(r as EditorSpinSlider).label = label_text
+	elif r is SpinBox:
+		(r as SpinBox).prefix = label_text
+	r.tooltip_text = label_text
+	return r
+
+## A foldable section (UV, Tint, Scrolling) whose folded state is kept per
+## project. Returns the box its controls go in.
+func _fold(parent: Control, title: String, meta_key: String, folded_default: bool) -> VBoxContainer:
+	var fold := FoldableContainer.new()
+	fold.name = title + "Section"
+	fold.title = title
+	fold.folded = bool(_load_meta(meta_key, folded_default))
+	fold.folding_changed.connect(func(is_folded: bool): _save_meta(meta_key, is_folded))
+	parent.add_child(fold)
+	var box := VBoxContainer.new()
+	fold.add_child(box)
+	return box
+
+## An icon button (the editor's icon by name; `fallback` text without one).
+func _icon_button(node_name: String, icon_names: Array, fallback: String, tip: String) -> Button:
+	var b := Button.new()
+	b.name = node_name
+	b.icon = _editor_icon(icon_names)
+	if b.icon == null:
+		b.text = fallback
+	b.tooltip_text = tip
+	return b
+
+func _icon_toggle(node_name: String, icon_names: Array, fallback: String, tip: String) -> Button:
+	var b := _icon_button(node_name, icon_names, fallback, tip)
+	b.toggle_mode = true
+	return b
 
 func _make_spinbox(min_val: float, max_val: float, step_val: float, default_val: float, suffix_str: String = "") -> Range:
 	if Engine.is_editor_hint() and ClassDB.can_instantiate("EditorSpinSlider"):
