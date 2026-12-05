@@ -127,6 +127,11 @@ void fragment() {
 		albedo = mix(albedo, l_col.rgb, blend * l_col.a);
 		cur_roughness = mix(cur_roughness, layer_4_roughness, blend * l_col.a);
 	}
+	// Compatibility (OpenGL) drivers can have 16 fragment samplers in all, and
+	// the renderer takes up to 3 of them: base + 8 layers x 2 + the decal is 18,
+	// which failed to link (on macOS, the mesh didn't draw at all). Layers 5-8
+	// are left out there; an unused sampler doesn't count.
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
 	if (layer_5_enabled) {
 		vec4 l_col = texture(layer_5_texture, UV) * layer_5_color;
 		float m = (splat_uv.x >= 0.0 && splat_uv.x <= 1.0 && splat_uv.y >= 0.0 && splat_uv.y <= 1.0) ? texture(layer_5_mask, splat_uv).r : 0.0;
@@ -163,6 +168,7 @@ void fragment() {
 		albedo = mix(albedo, l_col.rgb, blend * l_col.a);
 		cur_roughness = mix(cur_roughness, layer_8_roughness, blend * l_col.a);
 	}
+#endif
 	if (stamp_layer_enabled) {
 		// Mask uv -> decal window uv; outside the window there is no decal
 		// (the same [0, 1] guard the masks use).

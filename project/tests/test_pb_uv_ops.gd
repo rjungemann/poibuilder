@@ -211,6 +211,24 @@ func test_texel_density_sampling_and_normalization():
 	var new_density := PBUvOps.sample_texel_density(cube, cube.faces[0], Vector2(512, 512))
 	assert_almost_eq(new_density, 256.0, 1.0, "Sampled density after normalization must equal target")
 
+## v0.9.192+sketchy.9: the UV editor's density reads the face's own texture
+## and the node's scale; it assumed 512 px and local meters.
+func test_texel_density_uses_the_face_texture_and_node_scale():
+	var cube := PBMeshData.create_cube(1.0)
+	PBUv.refresh_mesh_uvs(cube, true)
+	var at_512 := PBUvOps.sample_texel_density(cube, cube.faces[0], Vector2(512, 512))
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = ImageTexture.create_from_image(Image.create(1024, 1024, false, Image.FORMAT_RGBA8))
+	cube.materials = [mat]
+	assert_eq(PBUvOps.face_texture_size(cube, cube.faces[0]), Vector2(1024, 1024))
+	assert_almost_eq(PBUvOps.sample_texel_density(cube, cube.faces[0], Vector2.ZERO), at_512 * 2.0, 0.01,
+		"a 1024 px texture has twice the density of 512")
+	assert_almost_eq(PBUvOps.sample_texel_density(cube, cube.faces[0], Vector2.ZERO, 0,
+		Basis.from_scale(Vector3(2, 2, 2))), at_512, 0.01, "a node scaled 2x halves it again")
+	PBUvOps.normalize_texel_density(cube, [0], 256.0, Vector2.ZERO, 0, Basis.from_scale(Vector3(2, 2, 2)))
+	assert_almost_eq(PBUvOps.sample_texel_density(cube, cube.faces[0], Vector2.ZERO, 0,
+		Basis.from_scale(Vector3(2, 2, 2))), 256.0, 1.0, "Set lands on the asked density in world meters")
+
 func test_uv_template_png_export():
 	var cube := PBMeshData.create_cube(1.0)
 	PBUv.refresh_mesh_uvs(cube, true)

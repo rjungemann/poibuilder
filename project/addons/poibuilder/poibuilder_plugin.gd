@@ -107,7 +107,7 @@ var _last_scroll_scan_msec: int = -10000
 func _get_plugin_name() -> String:
 	return "PoiBuilder"
 
-const VERSION := "0.9.192+sketchy.8"
+const VERSION := "0.9.192+sketchy.9"
 
 ## How shapes are drawn: 0 = drag a base (ProBuilder, default), 1 = edge
 ## first (GoBuild: click an edge at any angle, pull the depth, then height).
@@ -307,6 +307,8 @@ func _enter_tree():
 	var selection: EditorSelection = get_editor_interface().get_selection()
 	selection.selection_changed.connect(_on_selection_changed)
 	PBCommand.history_topology_restored = _on_history_topology_restored
+	scene_changed.connect(_on_scene_changed)
+	scene_saved.connect(_on_scene_saved)
 
 	logger.info("plugin", "PoiBuilder plugin initialized")
 
@@ -338,6 +340,10 @@ func _exit_tree():
 	if particle_placer != null and particle_placer.is_active():
 		particle_placer.abort()
 	PBCommand.history_topology_restored = Callable()
+	if scene_changed.is_connected(_on_scene_changed):
+		scene_changed.disconnect(_on_scene_changed)
+	if scene_saved.is_connected(_on_scene_saved):
+		scene_saved.disconnect(_on_scene_saved)
 	# Disconnect selection
 	var selection: EditorSelection = get_editor_interface().get_selection()
 	if selection.selection_changed.is_connected(_on_selection_changed):
@@ -386,10 +392,15 @@ func _exit_tree():
 			material_dock.queue_free()
 	# Remove UV editor panel
 	if uv_editor_panel != null:
+		# Popped out, the panel lives in its own Window under the editor's base
+		# control: freeing only the panel left an empty "UV Editor" window.
+		var uv_window: Window = uv_editor_panel._floating_window
 		if not uv_editor_panel._is_floating and Engine.is_editor_hint():
 			remove_control_from_bottom_panel(uv_editor_panel)
 		if is_instance_valid(uv_editor_panel):
 			uv_editor_panel.queue_free()
+		if uv_window != null and is_instance_valid(uv_window):
+			uv_window.queue_free()
 		uv_editor_panel = null
 		_uv_bottom_button = null
 	# Remove export dialog
@@ -1543,6 +1554,7 @@ func restore_scrolling_base_offsets() -> void:
 ## diff. Restore it; the next frame animates again.
 func _apply_changes() -> void:
 	restore_scrolling_base_offsets()
+	_unown_creation_previews()
 	# Paint saves compressed: masks/decals still on plain ImageTextures (a
 	# scene from before v0.9.182) move to PBMaskTexture, which stores zstd
 	# instead of raw bytes. Converted ones are skipped, so this is cheap.
@@ -1550,6 +1562,56 @@ func _apply_changes() -> void:
 	if scene_root != null:
 		for pb in PBPicking.collect_pbmeshes(scene_root):
 			PBSplat.adopt_mesh_compressed_storage(pb.pb_mesh_data)
+
+## A creation's preview is owned by the scene root (the editor only draws
+## gizmos for owned nodes), so a save in the middle of a creation wrote the
+## half-made shape or sprite into the scene. _apply_changes runs just before a
+## save: the previews drop their owner for it and get it back after.
+var _unowned_previews: Array = []
+
+func _unown_creation_previews() -> void:
+	var previews: Array = []
+	if shape_creator.is_active():
+		previews.append(shape_creator.preview_node)
+	if ngon_drawer.is_active():
+		previews.append(ngon_drawer.preview_node)
+	if sprite_placer != null and sprite_placer.is_active():
+		previews.append(sprite_placer.preview_node)
+	for node in previews:
+		if node != null and is_instance_valid(node) and node.owner != null:
+			_unowned_previews.append([node, node.owner])
+			node.owner = null
+	if not _unowned_previews.is_empty():
+		_reown_creation_previews.call_deferred()
+
+func _on_scene_saved(_path: String) -> void:
+	_reown_creation_previews()
+
+func _reown_creation_previews() -> void:
+	for pair in _unowned_previews:
+		if is_instance_valid(pair[0]) and is_instance_valid(pair[1]) and (pair[0] as Node).get_parent() != null:
+			(pair[0] as Node).owner = pair[1]
+	_unowned_previews.clear()
+
+## Switching scene tabs ends any creation or modal session: its preview and
+## the meshes it edits live in the scene being left (still open in its tab),
+## and the tool kept driving them from the new one.
+func _on_scene_changed(_scene_root: Node) -> void:
+	_reown_creation_previews()
+	if _params_session_kind != "":
+		_on_params_canceled()
+	if _bevel_session_node != null:
+		_cancel_bevel_session()
+	if shape_creator.is_active():
+		_creation_abort("scene changed")
+	if ngon_drawer.is_active():
+		_ngon_drawer_abort("scene changed")
+	if trim_walls_tool.is_active():
+		_trim_walls_disarm("scene changed")
+	if sprite_placer != null and sprite_placer.is_active():
+		sprite_placer.abort()
+	if particle_placer != null and particle_placer.is_active():
+		particle_placer.abort()
 
 func _register_scrolling_mat(mat: StandardMaterial3D) -> void:
 	if not _animated_materials.has(mat):

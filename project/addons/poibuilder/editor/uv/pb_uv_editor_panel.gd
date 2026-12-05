@@ -823,9 +823,14 @@ func _on_texel_get_pressed() -> void:
 	var f_idx: int = int(target_faces[0])
 	if f_idx >= 0 and f_idx < active_mesh.pb_mesh_data.faces.size():
 		var face: PBFace = active_mesh.pb_mesh_data.faces[f_idx]
-		var d := PBUvOps.sample_texel_density(active_mesh.pb_mesh_data, face, Vector2(512, 512), canvas.uv_channel)
+		# Against the face's own texture, in world meters (the node's scale).
+		var d := PBUvOps.sample_texel_density(active_mesh.pb_mesh_data, face, Vector2.ZERO,
+			canvas.uv_channel, _world_basis())
 		if d > 0.0:
 			_spin_texel.value = roundf(d)
+
+func _world_basis() -> Basis:
+	return active_mesh.global_basis if active_mesh != null and active_mesh.is_inside_tree() else Basis.IDENTITY
 
 func _on_texel_set_pressed() -> void:
 	if _spin_texel == null:
@@ -835,8 +840,9 @@ func _on_texel_set_pressed() -> void:
 			active_mesh.pb_mesh_data,
 			_get_target_faces(),
 			_spin_texel.value,
-			Vector2(512, 512),
-			canvas.uv_channel if canvas else 0
+			Vector2.ZERO,
+			canvas.uv_channel if canvas else 0,
+			_world_basis()
 		) > 0
 	)
 
@@ -923,8 +929,9 @@ func set_floating(floating: bool) -> void:
 		_floating_window = Window.new()
 		_floating_window.name = "PoiBuilder_UVEditor_Window"
 		_floating_window.title = "PoiBuilder — UV Editor"
-		_floating_window.size = Vector2i(750, 550)
-		_floating_window.min_size = Vector2i(450, 300)
+		var scale := EditorInterface.get_editor_scale() if Engine.is_editor_hint() else 1.0
+		_floating_window.size = Vector2i(Vector2(750, 550) * scale)
+		_floating_window.min_size = Vector2i(Vector2(450, 300) * scale)
 		_floating_window.wrap_controls = true
 		_floating_window.transient = false
 		_floating_window.close_requested.connect(func(): set_floating(false))

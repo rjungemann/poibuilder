@@ -3,6 +3,33 @@
 Historical record of development phases, sign-off rounds, and version notes (v0.7.0 through v0.9.105).
 Active project instructions and conventions live in [CLAUDE.md](CLAUDE.md).
 
+## v0.9.192+sketchy.9 — audit fixes: creation vs save/scene switch, splat under Compatibility, texel density, UV window, mirrored .pbm
+Items 8–12 of the game project's docs/plans/poibuilder-audit.md.
+- **A save mid-creation leaves the preview out of the file**, and the
+  creation carries on: `_apply_changes` drops the shape, N-gon and sprite
+  previews' owner for the save and gives it back after. **Switching scene
+  tabs ends any creation or modal session** (shape, N-gon, Trim Walls,
+  sprite, particles, Edit Params, Bevel); it kept driving nodes in the scene
+  left behind.
+- **The splat shader links under Compatibility.** Base + 8 layers × 2 + the
+  decal is 18 samplers, and the renderer takes up to 3 of a 16-sampler
+  OpenGL driver's (on macOS the painted mesh didn't draw). Layers 5–8 are
+  compiled out there (`CURRENT_RENDERER`); Mobile and Forward+ keep all 8.
+- **Texel density** reads the face's own texture size and the node's scale
+  (`PBUvOps.face_texture_size`, a `basis` argument); it assumed 512 px and
+  local meters.
+- **The popped-out UV Editor window is freed** with the plugin, and sized by
+  the editor scale.
+- **Mirrored nodes export right side out to .pbm**: the writer's PSP flip is
+  skipped for a negative-determinant transform, which already reverses the
+  triangles; colliders and walkable triangles are reversed to match.
+
+Tests: test_pb_uv_ops.gd — density with a 1024 px texture and a 2× node.
+Checked in a headless editor: save and scene switch mid-creation. Rendered on
+macOS under Compatibility and Mobile: a painted cube draws (it didn't under
+Compatibility). Not separately tested: the UV window on unload, the .pbm
+mirrored winding.
+
 ## v0.9.192+sketchy.8 — audit fixes: object-op undo, Object ops reachable, selection after undo
 Items 4, 6 and 7 of the game project's docs/plans/poibuilder-audit.md.
 - **Merge Objects, Mirror Object, Center Pivot, Freeze Transform and Auto

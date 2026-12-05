@@ -798,11 +798,16 @@ static func _get_face_for_vertex(mesh_data: PBMeshData, v: int) -> PBFace:
 # ==============================================================================
 
 ## Computes the texel density (pixels per meter) of `face`.
-static func sample_texel_density(mesh_data: PBMeshData, face: PBFace, texture_size: Vector2 = Vector2(512, 512), channel: int = 0) -> float:
+## `texture_size` Vector2.ZERO measures against the face's own texture
+## (face_texture_size); `basis` is the node's global basis, so a scaled node
+## reads its density in world meters.
+static func sample_texel_density(mesh_data: PBMeshData, face: PBFace, texture_size: Vector2 = Vector2(512, 512), channel: int = 0, basis: Basis = Basis.IDENTITY) -> float:
 	if mesh_data == null or face == null:
 		return 0.0
+	if texture_size == Vector2.ZERO:
+		texture_size = face_texture_size(mesh_data, face)
 
-	var area_3d := _calculate_face_area_3d(mesh_data, face)
+	var area_3d := _calculate_face_area_3d(mesh_data, face, basis)
 	var area_uv := _calculate_face_area_uv(mesh_data, face, channel)
 
 	if area_3d < 0.000001 or area_uv < 0.000000001:
@@ -814,7 +819,7 @@ static func sample_texel_density(mesh_data: PBMeshData, face: PBFace, texture_si
 	return (linear_uv * texture_size.x) / linear_3d
 
 ## Normalizes the texel density of all given faces to `target_density` (pixels per meter).
-static func normalize_texel_density(mesh_data: PBMeshData, face_indices: Array, target_density: float = 256.0, texture_size: Vector2 = Vector2(512, 512), channel: int = 0) -> int:
+static func normalize_texel_density(mesh_data: PBMeshData, face_indices: Array, target_density: float = 256.0, texture_size: Vector2 = Vector2(512, 512), channel: int = 0, basis: Basis = Basis.IDENTITY) -> int:
 	if mesh_data == null or face_indices.is_empty() or target_density <= 0.0:
 		return 0
 
@@ -832,7 +837,7 @@ static func normalize_texel_density(mesh_data: PBMeshData, face_indices: Array, 
 			continue
 
 		var face: PBFace = mesh_data.faces[f_idx]
-		var cur_density := sample_texel_density(mesh_data, face, texture_size, channel)
+		var cur_density := sample_texel_density(mesh_data, face, texture_size, channel, basis)
 		if cur_density < 0.0001:
 			continue
 
@@ -1027,19 +1032,34 @@ static func _get_3d_coincident_groups(mesh_data: PBMeshData, vertex_indices: Arr
 
 	return result
 
-static func _calculate_face_area_3d(mesh_data: PBMeshData, face: PBFace) -> float:
+static func _calculate_face_area_3d(mesh_data: PBMeshData, face: PBFace, basis: Basis = Basis.IDENTITY) -> float:
 	var indices := face.get_indexes()
 	if indices.size() < 3:
 		return 0.0
 
 	var total_area := 0.0
 	for i in range(0, indices.size(), 3):
-		var p0: Vector3 = mesh_data.positions[indices[i]]
-		var p1: Vector3 = mesh_data.positions[indices[i + 1]]
-		var p2: Vector3 = mesh_data.positions[indices[i + 2]]
+		var p0: Vector3 = basis * mesh_data.positions[indices[i]]
+		var p1: Vector3 = basis * mesh_data.positions[indices[i + 1]]
+		var p2: Vector3 = basis * mesh_data.positions[indices[i + 2]]
 		total_area += ((p1 - p0).cross(p2 - p0)).length() * 0.5
 
 	return total_area
+
+## The pixel size of the texture a face's UVs map: its material's albedo
+## texture, or a splat material's base texture; `fallback` when it has none.
+static func face_texture_size(mesh_data: PBMeshData, face: PBFace, fallback: Vector2 = Vector2(512, 512)) -> Vector2:
+	var mat := mesh_data.get_face_material(face)
+	var tex: Texture2D = null
+	if mat is BaseMaterial3D:
+		tex = (mat as BaseMaterial3D).albedo_texture
+	elif mat is ShaderMaterial:
+		var base = (mat as ShaderMaterial).get_shader_parameter("base_texture")
+		if base is Texture2D:
+			tex = base
+	if tex == null or tex.get_width() <= 0 or tex.get_height() <= 0:
+		return fallback
+	return Vector2(tex.get_width(), tex.get_height())
 
 static func _calculate_face_area_uv(mesh_data: PBMeshData, face: PBFace, channel: int = 0) -> float:
 	var target_arr: PackedVector2Array = mesh_data.textures1 if channel == 1 else mesh_data.textures0

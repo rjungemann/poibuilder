@@ -1533,6 +1533,15 @@ static func _export_light(light: Light3D, parent: Node) -> void:
 ## `transform` shipped every such prop to the map origin, in both the GLB and
 ## the .pbm route. Local mesh data + world node transform is the same convention
 ## the PBM writer bakes vertices with, so the two agree.
+## Reverses each triangle of a world-space triangle list in place: a mirrored
+## node's transform (negative determinant) turns its triangles inside-out as
+## it's baked into them.
+static func _reverse_triangles(tris: PackedVector3Array) -> void:
+	for t in range(0, tris.size() - 2, 3):
+		var swap := tris[t + 1]
+		tris[t + 1] = tris[t + 2]
+		tris[t + 2] = swap
+
 static func _get_world_transform(node: Node3D) -> Transform3D:
 	if node == null:
 		return Transform3D.IDENTITY
@@ -1976,6 +1985,8 @@ static func _write_pbm_from_tree(root: Node, export_tree: Node, file_path: Strin
 				else:
 					for v in verts:
 						tris.append(xf * v)
+				if xf.basis.determinant() < 0.0:
+					_reverse_triangles(tris)
 				colliders.append({
 					"name": name_str.substr(0, 31),
 					"type": 2 if name_str.to_lower().contains("ramp") else (0 if name_str.to_lower().contains("box") else 1),
@@ -2014,10 +2025,14 @@ static func _write_pbm_from_tree(root: Node, export_tree: Node, file_path: Strin
 				# GU_CCW over a y-down framebuffer — the OPPOSITE sense — so
 				# every triangle flips here. Without this the whole map
 				# renders inside-out on the PSP (verified on hardware).
-				for t in range(0, idx_list.size() - 2, 3):
-					var swap_tmp = idx_list[t + 1]
-					idx_list[t + 1] = idx_list[t + 2]
-					idx_list[t + 2] = swap_tmp
+				# A mirrored node's transform (negative determinant) already
+				# reverses them as it's baked into the vertices, so it keeps
+				# its order: flipping it too turned it inside-out.
+				if xf.basis.determinant() >= 0.0:
+					for t in range(0, idx_list.size() - 2, 3):
+						var swap_tmp = idx_list[t + 1]
+						idx_list[t + 1] = idx_list[t + 2]
+						idx_list[t + 2] = swap_tmp
 
 				for idx in idx_list:
 					var wp: Vector3 = xf * verts[idx]
@@ -2304,10 +2319,14 @@ static func _collect_metadata_from_scene(root: Node, export_tree: Node, settings
 					var arrs := mi.mesh.surface_get_arrays(s)
 					var v_arr: PackedVector3Array = arrs[Mesh.ARRAY_VERTEX]
 					var i_arr: PackedInt32Array = arrs[Mesh.ARRAY_INDEX] if arrs[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+					var tris := PackedVector3Array()
 					if not i_arr.is_empty():
-						for idx in i_arr: walkable_triangles.append(xf * v_arr[idx])
+						for idx in i_arr: tris.append(xf * v_arr[idx])
 					else:
-						for v in v_arr: walkable_triangles.append(xf * v)
+						for v in v_arr: tris.append(xf * v)
+					if xf.basis.determinant() < 0.0:
+						_reverse_triangles(tris)
+					walkable_triangles.append_array(tris)
 
 		# Trigger Area Discovery
 		if n_lower.begins_with("trigger") or node.has_meta("poi_trigger"):
