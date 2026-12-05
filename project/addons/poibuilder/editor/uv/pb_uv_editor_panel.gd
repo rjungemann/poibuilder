@@ -124,7 +124,7 @@ func _init() -> void:
 	name = "PBUvEditorPanel"
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
-	custom_minimum_size = Vector2(300, 200)
+	custom_minimum_size = Vector2(300, 200) * PBIcons.editor_scale()
 	_build_ui()
 
 func _ready() -> void:
@@ -266,7 +266,7 @@ func _build_ui() -> void:
 
 	_slider_opacity = HSlider.new()
 	_slider_opacity.name = "OpacitySlider"
-	_slider_opacity.custom_minimum_size = Vector2(60, 16)
+	_slider_opacity.custom_minimum_size = Vector2(60, 16) * PBIcons.editor_scale()
 	_slider_opacity.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_slider_opacity.min_value = 0.0
 	_slider_opacity.max_value = 1.0
@@ -294,7 +294,7 @@ func _build_ui() -> void:
 	_spin_texel.step = 1.0
 	_spin_texel.value = 256.0
 	_spin_texel.suffix = "px/m"
-	_spin_texel.custom_minimum_size = Vector2(180, 24)
+	_spin_texel.custom_minimum_size = Vector2(180, 24) * PBIcons.editor_scale()
 	_spin_texel.tooltip_text = "Target texel density in pixels per meter"
 	_grid_toolbar.add_child(_spin_texel)
 
@@ -765,7 +765,9 @@ func _execute_uv_op(action_name: String, op_callable: Callable) -> void:
 	if res != false:
 		cmd.capture_after()
 		var ur := _get_undo_redo()
-		if ur != null:
+		if cmd.is_noop():
+			pass   # nothing changed: no empty step in the history
+		elif ur != null:
 			cmd.add_to_undo_manager(ur)
 		else:
 			active_mesh.rebuild()
@@ -788,12 +790,22 @@ func _on_lightmap_unwrap_pressed() -> void:
 			_lbl_status.text = "UV2 unwrap failed (%s) — the mesh may not be manifold" % error_string(err)
 		return
 	cmd.capture_after()
+	# GI mode Static is what the baker looks for; without it the unwrap would
+	# never be used (GeometryInstance3D defaults to Disabled). It's part of the
+	# step: undo used to restore the UVs and leave the mode on Static.
+	var old_gi := active_mesh.gi_mode
+	active_mesh.gi_mode = GeometryInstance3D.GI_MODE_STATIC
 	var ur := _get_undo_redo()
 	if ur != null:
-		cmd.add_to_undo_manager(ur)
-	# GI mode Static is what the baker looks for; without it the unwrap would
-	# never be used (GeometryInstance3D defaults to Disabled).
-	active_mesh.gi_mode = GeometryInstance3D.GI_MODE_STATIC
+		if ur is EditorUndoRedoManager:
+			ur.create_action(cmd.command_name, UndoRedo.MERGE_DISABLE, active_mesh)
+		else:
+			ur.create_action(cmd.command_name)
+		ur.add_do_method(cmd, "do_it")
+		ur.add_do_property(active_mesh, "gi_mode", GeometryInstance3D.GI_MODE_STATIC)
+		ur.add_undo_method(cmd, "undo_it")
+		ur.add_undo_property(active_mesh, "gi_mode", old_gi)
+		ur.commit_action()
 	active_mesh.rebuild()
 	if canvas:
 		canvas.uv_channel = PBUvCanvas.UvChannel.UV2
@@ -849,9 +861,12 @@ func _on_texel_set_pressed() -> void:
 func _on_export_png_pressed() -> void:
 	if active_mesh == null or active_mesh.pb_mesh_data == null:
 		return
+	# One template per mesh (and channel): a single uv_template.png was
+	# overwritten by every export, of whichever mesh.
 	var dir := "res://exports"
 	DirAccess.make_dir_recursive_absolute(dir)
-	var path := dir + "/uv_template.png"
+	var channel := canvas.uv_channel if canvas else 0
+	var path := dir.path_join("%s_uv%d_template.png" % [String(active_mesh.name).validate_filename(), channel + 1])
 	var err := PBUvOps.export_uv_template(
 		active_mesh.pb_mesh_data,
 		path,
@@ -863,6 +878,9 @@ func _on_export_png_pressed() -> void:
 		[],
 		canvas.uv_channel if canvas else 0
 	)
+	if _lbl_status != null:
+		_lbl_status.text = "Exported the UV template to %s" % path if err == OK \
+			else "UV template export to %s failed: %s" % [path, error_string(err)]
 	if err == OK and plugin != null and "logger" in plugin:
 		plugin.logger.info("io", "Exported UV template to %s" % path)
 # Toolbar Handlers
@@ -936,6 +954,10 @@ func set_floating(floating: bool) -> void:
 		_floating_window.transient = false
 		_floating_window.close_requested.connect(func(): set_floating(false))
 
+		# The plugin takes the panel out of the bottom panel first: moved into
+		# the window before that, the bottom panel no longer knew it ("Cannot
+		# remove unknown dock").
+		pop_out_toggled.emit(true)
 		# Move this panel inside floating window
 		var parent := get_parent()
 		if parent:
@@ -954,7 +976,6 @@ func set_floating(floating: bool) -> void:
 		_floating_window.popup_centered()
 		_btn_pop_out.text = "↙ Dock"
 		_btn_pop_out.tooltip_text = "Dock UV Editor back into bottom panel"
-		pop_out_toggled.emit(true)
 	else:
 		# Return back to bottom panel
 		if _floating_window:

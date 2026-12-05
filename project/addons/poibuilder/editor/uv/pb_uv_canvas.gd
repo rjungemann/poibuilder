@@ -83,6 +83,11 @@ const COLOR_MARQUEE_BORDER := Color(0.30, 0.85, 1.00, 0.85)
 # ==============================================================================
 
 ## Pixels per UV unit. At zoom = 350, the [0, 1] unit square is 350x350 px.
+## The editor scale: pick radii, line widths, vertex dots and labels are
+## sized in screen pixels at 100 % and multiplied by it (they drew at a fixed
+## size, 57 % at 175 %).
+var _ui_scale: float = PBIcons.editor_scale()
+
 var zoom: float = DEFAULT_ZOOM:
 	set(val):
 		var clamped := clampf(val, MIN_ZOOM, MAX_ZOOM)
@@ -843,12 +848,12 @@ func _update_hover(mouse_pos: Vector2) -> void:
 			queue_redraw()
 		return
 
-	const PICK_RADIUS_PX := 8.0
+	var pick_radius := 8.0 * _ui_scale
 	var mouse_uv := screen_to_uv(mouse_pos)
 
 	match select_mode:
 		SelectMode.VERTEX:
-			var best_dist := PICK_RADIUS_PX
+			var best_dist := pick_radius
 			for i in range(uvs.size()):
 				var p_screen := uv_to_screen(uvs[i])
 				var d := p_screen.distance_to(mouse_pos)
@@ -857,7 +862,7 @@ func _update_hover(mouse_pos: Vector2) -> void:
 					hover_vert = i
 
 		SelectMode.EDGE:
-			var best_dist := PICK_RADIUS_PX
+			var best_dist := pick_radius
 			for face in active_mesh.pb_mesh_data.faces:
 				for edge in face.get_edges():
 					if edge.a < uvs.size() and edge.b < uvs.size():
@@ -1223,7 +1228,7 @@ func _draw() -> void:
 	if _is_marquee:
 		var rect := Rect2(_marquee_start, _marquee_current - _marquee_start).abs()
 		draw_rect(rect, COLOR_MARQUEE_FILL)
-		draw_rect(rect, COLOR_MARQUEE_BORDER, false, 1.0)
+		draw_rect(rect, COLOR_MARQUEE_BORDER, false, _ui_scale)
 
 	# 7. 2D Transform Gizmo (UV1/UV2 — SPLAT is the read-only splat view)
 	if uv_channel != UvChannel.SPLAT and has_selection() and not _is_marquee:
@@ -1233,9 +1238,9 @@ func _draw() -> void:
 	if uv_channel == UvChannel.SPLAT:
 		var font := ThemeDB.fallback_font
 		if font != null:
-			draw_string(font, Vector2(8, size.y - 8),
+			draw_string(font, Vector2(8 * _ui_scale, size.y - 8 * _ui_scale),
 					"Splat masks — read-only debug view (paint in the viewport to edit)",
-					HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.65, 0.78, 0.95, 0.85))
+					HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(11 * _ui_scale), Color(0.65, 0.78, 0.95, 0.85))
 
 func _draw_grid() -> void:
 	var tl_uv := screen_to_uv(Vector2.ZERO)
@@ -1260,7 +1265,7 @@ func _draw_grid() -> void:
 		if not is_int:
 			var p1 := uv_to_screen(Vector2(curr_u, min_v))
 			var p2 := uv_to_screen(Vector2(curr_u, max_v))
-			draw_line(p1, p2, COLOR_GRID_MINOR, 1.0)
+			draw_line(p1, p2, COLOR_GRID_MINOR, _ui_scale)
 		curr_u += step
 
 	var curr_v := floorf(min_v / step) * step
@@ -1269,7 +1274,7 @@ func _draw_grid() -> void:
 		if not is_int:
 			var p1 := uv_to_screen(Vector2(min_u, curr_v))
 			var p2 := uv_to_screen(Vector2(max_u, curr_v))
-			draw_line(p1, p2, COLOR_GRID_MINOR, 1.0)
+			draw_line(p1, p2, COLOR_GRID_MINOR, _ui_scale)
 		curr_v += step
 
 	# Draw major grid lines (integer units)
@@ -1277,14 +1282,14 @@ func _draw_grid() -> void:
 		var p1 := uv_to_screen(Vector2(float(u_int), min_v))
 		var p2 := uv_to_screen(Vector2(float(u_int), max_v))
 		var col := COLOR_AXIS_V if u_int == 0 else COLOR_GRID_MAJOR
-		var width := 1.5 if u_int == 0 else 1.0
+		var width := (1.5 if u_int == 0 else 1.0) * _ui_scale
 		draw_line(p1, p2, col, width)
 
 	for v_int in range(int(min_v), int(max_v) + 1):
 		var p1 := uv_to_screen(Vector2(min_u, float(v_int)))
 		var p2 := uv_to_screen(Vector2(max_u, float(v_int)))
 		var col := COLOR_AXIS_U if v_int == 0 else COLOR_GRID_MAJOR
-		var width := 1.5 if v_int == 0 else 1.0
+		var width := (1.5 if v_int == 0 else 1.0) * _ui_scale
 		draw_line(p1, p2, col, width)
 
 func _draw_texture_underlay() -> void:
@@ -1321,14 +1326,14 @@ func _draw_unit_boundary() -> void:
 	var p01 := uv_to_screen(Vector2(0, 1))
 
 	var rect := Rect2(p00, Vector2(zoom, zoom))
-	draw_rect(rect, COLOR_UNIT_BORDER, false, 2.0)
+	draw_rect(rect, COLOR_UNIT_BORDER, false, 2.0 * _ui_scale)
 
 	# Corner coordinate labels
 	var default_font := ThemeDB.fallback_font
-	var font_size := 10
+	var font_size := roundi(10 * _ui_scale)
 	if default_font != null:
-		draw_string(default_font, p00 + Vector2(4, 12), "(0,0)", HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(0.7, 0.8, 0.9, 0.75))
-		draw_string(default_font, p11 + Vector2(-28, -4), "(1,1)", HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(0.7, 0.8, 0.9, 0.75))
+		draw_string(default_font, p00 + Vector2(4, 12) * _ui_scale, "(0,0)", HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(0.7, 0.8, 0.9, 0.75))
+		draw_string(default_font, p11 + Vector2(-28, -4) * _ui_scale, "(1,1)", HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(0.7, 0.8, 0.9, 0.75))
 
 func _draw_uv_geometry() -> void:
 	var uvs := get_uv_array()
@@ -1378,7 +1383,7 @@ func _draw_uv_geometry() -> void:
 			var is_edge_hov: bool = (hover_edge == ekey and select_mode == SelectMode.EDGE)
 
 			var col := COLOR_EDGE_SELECTED if is_edge_sel else (COLOR_EDGE_HOVER if is_edge_hov else COLOR_EDGE_UNSELECTED)
-			var width := 2.0 if (is_edge_sel or is_edge_hov) else 1.0
+			var width := (2.0 if (is_edge_sel or is_edge_hov) else 1.0) * _ui_scale
 
 			draw_line(uv_to_screen(uvs[edge.a]), uv_to_screen(uvs[edge.b]), col, width)
 
@@ -1390,7 +1395,7 @@ func _draw_uv_geometry() -> void:
 			var pt := uv_to_screen(uvs[i])
 
 			var col := COLOR_VERT_SELECTED if is_sel else (COLOR_VERT_HOVER if is_hov else COLOR_VERT_UNSELECTED)
-			var dot_size := 6.0 if (is_sel or is_hov) else 4.0
+			var dot_size := (6.0 if (is_sel or is_hov) else 4.0) * _ui_scale
 			var half := dot_size * 0.5
 			draw_rect(Rect2(pt - Vector2(half, half), Vector2(dot_size, dot_size)), col)
-			draw_rect(Rect2(pt - Vector2(half, half), Vector2(dot_size, dot_size)), Color(0.1, 0.1, 0.1, 0.8), false, 1.0)
+			draw_rect(Rect2(pt - Vector2(half, half), Vector2(dot_size, dot_size)), Color(0.1, 0.1, 0.1, 0.8), false, _ui_scale)

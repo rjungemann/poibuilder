@@ -243,7 +243,12 @@ func test_toolbar_menu_items_emit_their_actions():
 	tb.env_menu().id_pressed.emit(PBEnvironment.get_preset_names().find("dusk"))
 	assert_eq(got, ["dock", "uv", "overlay true", "overlay false", "reset", "export", "docs", "env dusk"])
 	var env := tb.env_menu()
-	assert_true(env.is_item_checked(env.get_item_index(PBEnvironment.get_preset_names().find("dusk"))), "the picked preset is checked")
+	var dusk := env.get_item_index(PBEnvironment.get_preset_names().find("dusk"))
+	# sketchy.11: the plugin checks it once the preset applies (set_env_preset);
+	# the click alone marked presets that never applied.
+	assert_false(env.is_item_checked(dusk), "not checked by the click alone")
+	tb.set_env_preset("dusk")
+	assert_true(env.is_item_checked(dusk), "the applied preset is checked")
 	tb.set_overlay_pinned(true)
 	assert_true(m.is_item_checked(m.get_item_index(PBToolbar.MenuId.OVERLAY)), "the menu reflects the overlay pin")
 

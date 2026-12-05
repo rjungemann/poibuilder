@@ -174,7 +174,7 @@ func _ensure_ui() -> void:
 			editor_gui.get_theme_stylebox("Information3dViewport", "EditorStyles"))
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	gui_input.connect(_on_header_gui_input)
-	custom_minimum_size = Vector2(165, 0)
+	custom_minimum_size = Vector2(165, 0) * PBIcons.editor_scale()
 	var vbox := VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", 4)
 	add_child(vbox)
@@ -539,7 +539,7 @@ func open_params(title: String, defs: Array, values: Dictionary) -> void:
 			continue
 		var spin := SpinBox.new()
 		spin.name = "Param" + param_name
-		spin.custom_minimum_size = Vector2(64, 0)
+		spin.custom_minimum_size = Vector2(64, 0) * PBIcons.editor_scale()
 		var p_min := float(def.get("min", 0.1))
 		var p_step := float(def.get("step", 0.1))
 		# Prevent Godot's Range::_calc_value from phase-shifting values by +min

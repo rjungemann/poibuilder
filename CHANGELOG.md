@@ -3,6 +3,38 @@
 Historical record of development phases, sign-off rounds, and version notes (v0.7.0 through v0.9.105).
 Active project instructions and conventions live in [CLAUDE.md](CLAUDE.md).
 
+## v0.9.192+sketchy.11 — audit smaller items: undo, UV editor, editor scale, stale UI
+Smaller items of the game project's docs/plans/poibuilder-audit.md.
+- **No empty undo steps.** `CmdMeshOp.is_noop()` compares the snapshots
+  (`PBCommand.mesh_data_matches`: per-vertex arrays, every stored face field,
+  material slots); it was never true after a successful op. UV ops skip it too.
+- **UV2 unwrap's GI mode is part of its undo step**; undo left it Static.
+- **UV templates are per mesh** (`res://exports/<mesh>_uv<N>_template.png`,
+  was one `uv_template.png` for all), and the panel says where it went or why
+  it failed.
+- **Popping the UV Editor out** no longer logs "Cannot remove unknown dock":
+  the plugin takes it out of the bottom panel before it moves into its window.
+- **Editor scale**: the UV canvas and gizmo (handles, hit radii, pick radius,
+  line widths, vertex dots, labels), the overlay's and UV panel's minimum
+  sizes, the Shapes card outline and the viewport's fallback extents text.
+- **Time of Day** in the PoiBuilder menu and the Display popover shows the
+  edited scene's preset, after a scene switch and an undo too; the menu
+  checked a preset before it applied (also when it couldn't), and the popover
+  builds its buttons from `PBEnvironment.get_preset_names()`.
+- **Disabling PoiBuilder gives back the manipulator gizmo size** it halved
+  (an editor setting, so every project's), unless it was changed since.
+- Tooltips: Overlay Panel (unchecked hides the panel; it said "auto-hide")
+  and the brush source ("the picker beside it", "Into"). The dock's status
+  line checks the select mode (it compared `tool_mode`, so Move read as
+  Object mode).
+- Dead code: `settings_panel_toggled`, `set_grid_panel_open`,
+  `set_settings_panel_open`, the `elev_up`/`elev_down` branches.
+
+Tests: test_pb_mesh_ops.gd (no-op detection); test_pb_editor.gd's menu test
+now has the plugin check the applied preset. Checked in a headless editor: UV
+pop-out and dock-back without errors, no UV window left after disabling the
+plugin.
+
 ## v0.9.192+sketchy.10 — audit fixes: banner wraps, Elevation on the grid, Shapes status
 Item 13 of the game project's docs/plans/poibuilder-audit.md (leftovers of
 the sketchy.3–.6 UI rework).

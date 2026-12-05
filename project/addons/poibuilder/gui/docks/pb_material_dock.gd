@@ -271,8 +271,8 @@ func _refresh_paint_widgets() -> void:
 	if _opt_brush_source != null:
 		_opt_brush_source.selected = int(paint_controller.brush_source)
 		_opt_brush_source.disabled = not decal_brush
-		_opt_brush_source.tooltip_text = "What the decal brush paints: a flat colour (with the picker below) or the palette image's pixels." \
-				if decal_brush else "Splat layers always paint the palette texture. Switch \"Paint into\" to Decal layer to paint a flat colour or dab the palette image as pixels."
+		_opt_brush_source.tooltip_text = "What the decal brush paints: a flat colour (with the picker beside it) or the palette image's pixels." \
+				if decal_brush else "Splat layers always paint the palette texture. Set \"Into\" to Decal layer to paint a flat colour or dab the palette image as pixels."
 	if _btn_brush_color != null:
 		_btn_brush_color.color = paint_controller.brush_color
 		_btn_brush_color.disabled = not decal_brush
@@ -1158,8 +1158,8 @@ func _sync_shape_palette_selection() -> void:
 			continue
 		if shape_id == _selected_shape_id:
 			var sel_style := StyleBoxFlat.new()
-			sel_style.set_corner_radius_all(6)
-			sel_style.set_border_width_all(2)
+			sel_style.set_corner_radius_all(roundi(6 * PBIcons.editor_scale()))
+			sel_style.set_border_width_all(roundi(2 * PBIcons.editor_scale()))
 			sel_style.border_color = color
 			sel_style.bg_color = Color(color.r, color.g, color.b, 0.25)
 			card.add_theme_stylebox_override("normal", sel_style)
@@ -1867,7 +1867,7 @@ func sync_selection() -> void:
 			if fi >= 0 and fi < mesh.pb_mesh_data.faces.size():
 				first_face = mesh.pb_mesh_data.faces[fi]
 			_selection_status = "%d face(s) selected on %s" % [sel_faces.size(), mesh.name]
-		elif editor.tool_mode == PBEditor.SelectMode.OBJECT:
+		elif editor.select_mode == PBEditor.SelectMode.OBJECT:   # was tool_mode (Move = 0 = OBJECT)
 			has_selection = true
 			_selection_status = "Object %s selected (materials apply to all faces)" % mesh.name
 		else:

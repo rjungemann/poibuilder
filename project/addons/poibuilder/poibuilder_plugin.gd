@@ -107,7 +107,7 @@ var _last_scroll_scan_msec: int = -10000
 func _get_plugin_name() -> String:
 	return "PoiBuilder"
 
-const VERSION := "0.9.192+sketchy.10"
+const VERSION := "0.9.192+sketchy.11"
 
 ## How shapes are drawn: 0 = drag a base (ProBuilder, default), 1 = edge
 ## first (GoBuild: click an edge at any angle, pull the depth, then height).
@@ -288,7 +288,10 @@ func _enter_tree():
 	if editor_settings != null and editor_settings.has_setting("editors/3d/manipulator_gizmo_size") \
 			and int(editor_settings.get_setting("editors/3d/manipulator_gizmo_size")) == 80:
 		editor_settings.set_setting("editors/3d/manipulator_gizmo_size", 40)
-		logger.info("plugin", "Manipulator gizmo size set 80 → 40 (Editor Settings > Editors > 3D to change)")
+		# Editor settings are global (every project): remember it was us, so
+		# disabling the plugin hands the engine's size back (_disable_plugin).
+		editor_settings.set_setting(GIZMO_SIZE_MARK, true)
+		logger.info("plugin", "Manipulator gizmo size set 80 → 40 (Editor Settings > Editors > 3D to change; disabling PoiBuilder restores 80)")
 
 	# Bridge onto the editor's tool buttons (own tool modes; never the
 	# universal gizmo). Needs the Node3DEditor, located via the toolbar walk.
@@ -309,8 +312,22 @@ func _enter_tree():
 	PBCommand.history_topology_restored = _on_history_topology_restored
 	scene_changed.connect(_on_scene_changed)
 	scene_saved.connect(_on_scene_saved)
+	get_undo_redo().version_changed.connect(_sync_env_preset_ui)
+	_sync_env_preset_ui.call_deferred()
 
 	logger.info("plugin", "PoiBuilder plugin initialized")
+
+const GIZMO_SIZE_MARK := "poibuilder/editor/set_manipulator_gizmo_size"
+
+## Disabling the plugin (not just reloading it) gives back the manipulator
+## gizmo size it halved, unless the user has changed it since.
+func _disable_plugin() -> void:
+	var es: EditorSettings = get_editor_interface().get_editor_settings()
+	if es == null or not es.has_setting(GIZMO_SIZE_MARK):
+		return
+	if int(es.get_setting("editors/3d/manipulator_gizmo_size")) == 40:
+		es.set_setting("editors/3d/manipulator_gizmo_size", 80)
+	es.erase(GIZMO_SIZE_MARK)
 
 func _exit_tree():
 	if logger:
@@ -344,6 +361,8 @@ func _exit_tree():
 		scene_changed.disconnect(_on_scene_changed)
 	if scene_saved.is_connected(_on_scene_saved):
 		scene_saved.disconnect(_on_scene_saved)
+	if get_undo_redo().version_changed.is_connected(_sync_env_preset_ui):
+		get_undo_redo().version_changed.disconnect(_sync_env_preset_ui)
 	# Disconnect selection
 	var selection: EditorSelection = get_editor_interface().get_selection()
 	if selection.selection_changed.is_connected(_on_selection_changed):
@@ -1507,10 +1526,6 @@ func _on_grid_ui_setting(key: StringName, value: float) -> void:
 			grid.rotate_step_deg = value
 		&"elevation":
 			grid.origin.y = value
-		&"elev_up":
-			grid.raise()
-		&"elev_down":
-			grid.lower()
 
 func set_animate_scrolling_textures(enabled: bool) -> void:
 	animate_scrolling_textures = enabled
@@ -1598,6 +1613,7 @@ func _reown_creation_previews() -> void:
 ## and the tool kept driving them from the new one.
 func _on_scene_changed(_scene_root: Node) -> void:
 	_reown_creation_previews()
+	_sync_env_preset_ui()
 	if _params_session_kind != "":
 		_on_params_canceled()
 	if _bevel_session_node != null:
@@ -1701,12 +1717,22 @@ func _on_env_preset_requested(preset_name: String) -> void:
 	var ur = get_undo_redo() if Engine.is_editor_hint() else null
 	var res := PBEnvironment.apply_preset(root, preset_name, ur)
 	var norm_name: String = res.get("preset", preset_name)
-	if toolbar != null:
-		toolbar.set_env_preset(norm_name)
-	if toolbar != null:
-		toolbar.display_popup.set_active_env_preset(norm_name)
+	_sync_env_preset_ui()
 	if logger:
 		logger.info("env", "Applied environment preset '%s'" % norm_name)
+
+## Shows the edited scene's environment preset (its poi_env_preset meta, or
+## none) in the Time of Day menu and the Display popover. Run after applying
+## one, on a scene switch and after an undo or redo; the menu was only set
+## when a preset was applied, so it showed nothing for a scene opened with
+## one and kept a preset an undo had taken back.
+func _sync_env_preset_ui() -> void:
+	if toolbar == null:
+		return
+	var root: Node = EditorInterface.get_edited_scene_root() if Engine.is_editor_hint() else null
+	var preset: String = str(root.get_meta("poi_env_preset", "")) if root != null else ""
+	toolbar.set_env_preset(preset)
+	toolbar.display_popup.set_active_env_preset(preset)
 
 func _cycle_env_preset() -> void:
 	var names := PBEnvironment.get_preset_names()
@@ -3520,10 +3546,12 @@ func _forward_3d_draw_over_viewport(viewport_control: Control) -> void:
 	var font := viewport_control.get_theme_default_font()
 	if font == null:
 		font = ThemeDB.fallback_font
-	var font_size := 14
-	var outline_size := 8
-	var ascent := font.get_ascent(font_size) if font != null else 12.0
-	var pos := _last_mouse_pos + Vector2(18, 18 + ascent)
+	# Sized like the cursor label (_cursor_extents_label), at the editor scale.
+	var ed_scale := PBIcons.editor_scale()
+	var font_size := roundi(14 * ed_scale)
+	var outline_size := roundi(8 * ed_scale)
+	var ascent := font.get_ascent(font_size) if font != null else 12.0 * ed_scale
+	var pos := _last_mouse_pos + Vector2(18, 18) * ed_scale + Vector2(0, ascent)
 	viewport_control.draw_string_outline(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, outline_size, Color.BLACK)
 	viewport_control.draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color.WHITE)
 func _unique_shape_name(scene_root: Node, shape_id: StringName) -> String:

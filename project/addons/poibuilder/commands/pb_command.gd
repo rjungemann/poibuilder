@@ -110,6 +110,32 @@ static func _copy_mesh_data(source: PBMeshData, cold: bool) -> PBMeshData:
 	copy.invalidate_caches()
 	return copy
 
+## True when two snapshots hold the same mesh: per-vertex arrays, every
+## stored face field, and the material slots (splat materials, which each
+## snapshot clones, by count only).
+static func mesh_data_matches(a: PBMeshData, b: PBMeshData) -> bool:
+	if a.positions != b.positions or a.textures0 != b.textures0 or a.textures1 != b.textures1 \
+			or a.colors != b.colors or a.tangents != b.tangents or a.faces.size() != b.faces.size() \
+			or a.materials.size() != b.materials.size():
+		return false
+	for i in a.materials.size():
+		if a.materials[i] != b.materials[i] and not (PBSplat.is_splat_material(a.materials[i])
+				and PBSplat.is_splat_material(b.materials[i])):
+			return false
+	for i in a.faces.size():
+		var fa: PBFace = a.faces[i]
+		var fb: PBFace = b.faces[i]
+		if (fa == null) != (fb == null):
+			return false
+		if fa == null:
+			continue
+		for prop in fa.get_property_list():
+			var usage: int = prop["usage"]
+			if usage & PROPERTY_USAGE_STORAGE and usage & PROPERTY_USAGE_SCRIPT_VARIABLE \
+					and fa.get(prop["name"]) != fb.get(prop["name"]):
+				return false
+	return true
+
 ## Called with the PBMeshData whenever an undo or redo (restore_from_history)
 ## changes its topology. The plugin sets it to clear the element selection,
 ## whose face, edge and vertex ids no longer mean what they did.

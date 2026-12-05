@@ -92,6 +92,8 @@ func add_to_undo_manager(undo: Object) -> void:
 	undo.add_do_method(self, "do_it")
 	undo.add_undo_method(self, "undo_it")
 	undo.commit_action()
-## True when the op produced no change worth an undo entry.
+## True when the op produced no change worth an undo entry: no snapshot, or
+## the mesh came out as it went in (Collapse with one real vertex selected
+## reported success and left an empty step in the history).
 func is_noop() -> bool:
-	return before == null or after == null
+	return before == null or after == null or PBCommand.mesh_data_matches(before, after)

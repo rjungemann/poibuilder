@@ -59,8 +59,6 @@ signal reset_panel_requested
 ## Grid Settings opened or closed (the grid draws while it is open).
 signal grid_panel_toggled(open: bool)
 
-## Display Settings opened or closed (PoiBuilder menu).
-signal settings_panel_toggled(open: bool)
 ## The PoiBuilder dock and the UV editor (PoiBuilder menu; UV also in Texture mode).
 signal materials_dock_requested
 signal uv_editor_requested
@@ -344,7 +342,6 @@ func _build_ui() -> void:
 
 	display_popup = PBDisplayPopup.new()
 	add_child(display_popup)
-	display_popup.popup_hide.connect(func(): settings_panel_toggled.emit(false))
 
 	_refresh_mode_ops()
 
@@ -378,7 +375,7 @@ func _build_menu() -> void:
 	m.add_icon_item(_load_icon("icon_export.svg"), "Export…", MenuId.EXPORT)
 	m.add_icon_item(_load_icon("icon_docs.svg"), "Documentation", MenuId.DOCS)
 	m.set_item_tooltip(m.get_item_index(MenuId.EXPORT), "Open the export dialog (PBM default; GLB modern bake or retro vertex-lit, bake options)")
-	m.set_item_tooltip(m.get_item_index(MenuId.OVERLAY), "Pin the viewport overlay panel so it does not auto-hide")
+	m.set_item_tooltip(m.get_item_index(MenuId.OVERLAY), "Show the viewport overlay panel (selection and drag readouts, tool parameters), pinned open. Unchecked, it's hidden")
 	m.id_pressed.connect(_on_menu_id_pressed)
 
 func _on_menu_id_pressed(id: int) -> void:
@@ -396,7 +393,6 @@ func _on_menu_id_pressed(id: int) -> void:
 			reset_panel_requested.emit()
 		MenuId.DISPLAY:
 			_open_under(display_popup, _btn_menu)
-			settings_panel_toggled.emit(true)
 		MenuId.EXPORT:
 			export_requested.emit()
 		MenuId.DOCS:
@@ -776,12 +772,6 @@ func sync_grid(g: PBGrid) -> void:
 		text += " (snap off)"
 	_btn_grid_panel.text = text
 
-## Lets the plugin reflect external close events back on the button.
-func set_grid_panel_open(open: bool) -> void:
-	_btn_grid_panel.set_pressed_no_signal(open)
-	if not open and grid_popup.visible:
-		grid_popup.hide()
-
 ## A toggle button that opens `popup` under itself: pressed while it is open,
 ## released when it closes (by the button, a click away or Esc). `open_signal`
 ## reports both.
@@ -810,17 +800,14 @@ func _open_under(popup: Popup, anchor: Control) -> void:
 	popup.position = Vector2i(below)
 	popup.popup()
 
-func set_settings_panel_open(open: bool) -> void:
-	if not open and display_popup.visible:
-		display_popup.hide()
-
 func new_shape_button() -> MenuButton:
 	return _btn_new_shape
 
 func _on_env_menu_pressed(id: int) -> void:
 	var names := PBEnvironment.get_preset_names()
 	if id >= 0 and id < names.size():
-		set_env_preset(names[id])
+		# The plugin checks it once the preset is applied (set_env_preset):
+		# checking it here marked presets that never applied (no 3D scene).
 		env_preset_requested.emit(names[id])
 
 ## Checks the active preset in the Time of Day submenu.

@@ -226,6 +226,23 @@ func test_history_restore_reports_topology_changes():
 	assert_eq(reported.size(), 2, "a position-only restore keeps the selection")
 	PBCommand.history_topology_restored = Callable()
 
+## sketchy.11: an op that succeeds without changing the mesh adds no undo
+## step (Collapse with one real vertex selected left an empty one).
+func test_unchanged_mesh_is_a_noop():
+	var data := _cube()
+	var cmd := CmdMeshOp.new(data, "Collapse")
+	assert_true(PBMeshOps.collapse_elements(data, 1, PackedInt32Array([0, 999]))["ok"])
+	cmd.capture_after()
+	assert_true(cmd.is_noop(), "nothing changed")
+	var cmd2 := CmdMeshOp.new(data, "Extrude Faces")
+	assert_true(PBMeshOps.extrude_faces(data, PackedInt32Array([4]), 0.25)["ok"])
+	cmd2.capture_after()
+	assert_false(cmd2.is_noop(), "an extrude is a step")
+	var cmd3 := CmdMeshOp.new(data, "Convert to Manual UV")
+	data.faces[0].manual_uv = not data.faces[0].manual_uv
+	cmd3.capture_after()
+	assert_false(cmd3.is_noop(), "a face flag change is a step")
+
 func test_extrude_refuses_a_region_whose_normals_cancel():
 	# Both sides of a zero-thickness wall: one region (they share every edge)
 	# with no direction to extrude along.

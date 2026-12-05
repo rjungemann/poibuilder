@@ -36,6 +36,9 @@ const CENTER_BOX_SIZE := 12.0    # Screen pixels for center box
 const ROTATE_RADIUS := 45.0      # Screen pixels for rotation dial
 const SCALE_BOX_SIZE := 8.0      # Screen pixels for scale boxes
 const HIT_RADIUS := 10.0         # Tolerance in screen pixels for picking handles
+## The sizes above are at 100 % editor scale; drawing and picking multiply
+## them by this (they drew and hit-tested at a fixed size, 57 % at 175 %).
+var ui_scale: float = PBIcons.editor_scale()
 
 const COLOR_AXIS_U := Color(0.90, 0.35, 0.35, 0.95)       # Red for U axis
 const COLOR_AXIS_V := Color(0.35, 0.85, 0.45, 0.95)       # Green for V axis
@@ -84,42 +87,42 @@ func hit_test(mouse_pos: Vector2, canvas: PBUvCanvas) -> HandleType:
 	match tool_mode:
 		ToolMode.MOVE:
 			# 1. Center box
-			if mouse_pos.distance_to(pivot_screen) <= (CENTER_BOX_SIZE * 0.75 + 4.0):
+			if mouse_pos.distance_to(pivot_screen) <= ((CENTER_BOX_SIZE * ui_scale) * 0.75 + 4.0 * ui_scale):
 				return HandleType.MOVE_CENTER
 
 			# 2. U-axis arrow (horizontal to right)
-			var u_end := pivot_screen + Vector2(HANDLE_LENGTH, 0.0)
-			if _point_to_segment_dist(mouse_pos, pivot_screen, u_end) <= HIT_RADIUS:
+			var u_end := pivot_screen + Vector2((HANDLE_LENGTH * ui_scale), 0.0)
+			if _point_to_segment_dist(mouse_pos, pivot_screen, u_end) <= (HIT_RADIUS * ui_scale):
 				return HandleType.MOVE_AXIS_U
 
 			# 3. V-axis arrow (vertical down)
-			var v_end := pivot_screen + Vector2(0.0, HANDLE_LENGTH)
-			if _point_to_segment_dist(mouse_pos, pivot_screen, v_end) <= HIT_RADIUS:
+			var v_end := pivot_screen + Vector2(0.0, (HANDLE_LENGTH * ui_scale))
+			if _point_to_segment_dist(mouse_pos, pivot_screen, v_end) <= (HIT_RADIUS * ui_scale):
 				return HandleType.MOVE_AXIS_V
 
 		ToolMode.ROTATE:
 			# Dial ring
 			var dist := mouse_pos.distance_to(pivot_screen)
-			if absf(dist - ROTATE_RADIUS) <= HIT_RADIUS:
+			if absf(dist - (ROTATE_RADIUS * ui_scale)) <= (HIT_RADIUS * ui_scale):
 				return HandleType.ROTATE_DIAL
 
 		ToolMode.SCALE:
 			# 1. Center / uniform scale box
-			if mouse_pos.distance_to(pivot_screen) <= (CENTER_BOX_SIZE * 0.75 + 4.0):
+			if mouse_pos.distance_to(pivot_screen) <= ((CENTER_BOX_SIZE * ui_scale) * 0.75 + 4.0 * ui_scale):
 				return HandleType.SCALE_UNIFORM
 
 			# 2. U-axis scale handle
-			var u_end := pivot_screen + Vector2(HANDLE_LENGTH, 0.0)
-			if mouse_pos.distance_to(u_end) <= (SCALE_BOX_SIZE + 4.0):
+			var u_end := pivot_screen + Vector2((HANDLE_LENGTH * ui_scale), 0.0)
+			if mouse_pos.distance_to(u_end) <= ((SCALE_BOX_SIZE * ui_scale) + 4.0 * ui_scale):
 				return HandleType.SCALE_AXIS_U
-			if _point_to_segment_dist(mouse_pos, pivot_screen, u_end) <= HIT_RADIUS:
+			if _point_to_segment_dist(mouse_pos, pivot_screen, u_end) <= (HIT_RADIUS * ui_scale):
 				return HandleType.SCALE_AXIS_U
 
 			# 3. V-axis scale handle
-			var v_end := pivot_screen + Vector2(0.0, HANDLE_LENGTH)
-			if mouse_pos.distance_to(v_end) <= (SCALE_BOX_SIZE + 4.0):
+			var v_end := pivot_screen + Vector2(0.0, (HANDLE_LENGTH * ui_scale))
+			if mouse_pos.distance_to(v_end) <= ((SCALE_BOX_SIZE * ui_scale) + 4.0 * ui_scale):
 				return HandleType.SCALE_AXIS_V
-			if _point_to_segment_dist(mouse_pos, pivot_screen, v_end) <= HIT_RADIUS:
+			if _point_to_segment_dist(mouse_pos, pivot_screen, v_end) <= (HIT_RADIUS * ui_scale):
 				return HandleType.SCALE_AXIS_V
 
 	return HandleType.NONE
@@ -210,10 +213,10 @@ func apply_drag(mouse_pos: Vector2, canvas: PBUvCanvas, shift_pressed: bool, ctr
 				var ratio := cur_diff.length() / maxf(1.0, _drag_start_dist)
 				raw_scale = Vector2(ratio, ratio)
 			elif active_handle == HandleType.SCALE_AXIS_U:
-				var sx := maxf(0.01, cur_diff.x / HANDLE_LENGTH)
+				var sx := maxf(0.01, cur_diff.x / (HANDLE_LENGTH * ui_scale))
 				raw_scale = Vector2(sx, 1.0)
 			elif active_handle == HandleType.SCALE_AXIS_V:
-				var sy := maxf(0.01, cur_diff.y / HANDLE_LENGTH)
+				var sy := maxf(0.01, cur_diff.y / (HANDLE_LENGTH * ui_scale))
 				raw_scale = Vector2(1.0, sy)
 
 			if snap_enabled or ctrl_pressed:
@@ -261,44 +264,44 @@ func _draw_move_gizmo(canvas: PBUvCanvas, p: Vector2) -> void:
 	var hov_v := (hover_handle == HandleType.MOVE_AXIS_V or active_handle == HandleType.MOVE_AXIS_V)
 
 	# U-axis arm (X)
-	var u_end := p + Vector2(HANDLE_LENGTH, 0.0)
+	var u_end := p + Vector2((HANDLE_LENGTH * ui_scale), 0.0)
 	var col_u := COLOR_HOVER if hov_u else COLOR_AXIS_U
-	canvas.draw_line(p, u_end, col_u, 2.0)
+	canvas.draw_line(p, u_end, col_u, 2.0 * ui_scale)
 	_draw_arrowhead(canvas, u_end, Vector2(1.0, 0.0), col_u)
 
 	# V-axis arm (Y)
-	var v_end := p + Vector2(0.0, HANDLE_LENGTH)
+	var v_end := p + Vector2(0.0, (HANDLE_LENGTH * ui_scale))
 	var col_v := COLOR_HOVER if hov_v else COLOR_AXIS_V
-	canvas.draw_line(p, v_end, col_v, 2.0)
+	canvas.draw_line(p, v_end, col_v, 2.0 * ui_scale)
 	_draw_arrowhead(canvas, v_end, Vector2(0.0, 1.0), col_v)
 
 	# Center square
 	var col_c := COLOR_HOVER if hov_c else COLOR_CENTER
-	var half_box := CENTER_BOX_SIZE * 0.5
-	var center_rect := Rect2(p - Vector2(half_box, half_box), Vector2(CENTER_BOX_SIZE, CENTER_BOX_SIZE))
+	var half_box := (CENTER_BOX_SIZE * ui_scale) * 0.5
+	var center_rect := Rect2(p - Vector2(half_box, half_box), Vector2((CENTER_BOX_SIZE * ui_scale), (CENTER_BOX_SIZE * ui_scale)))
 	canvas.draw_rect(center_rect, col_c)
-	canvas.draw_rect(center_rect, Color(0.1, 0.1, 0.1, 0.8), false, 1.0)
+	canvas.draw_rect(center_rect, Color(0.1, 0.1, 0.1, 0.8), false, ui_scale)
 
 func _draw_rotate_gizmo(canvas: PBUvCanvas, p: Vector2) -> void:
 	var hov := (hover_handle == HandleType.ROTATE_DIAL or active_handle == HandleType.ROTATE_DIAL)
 	var col := COLOR_HOVER if hov else COLOR_RING
 
 	# Translucent background circle
-	canvas.draw_circle(p, ROTATE_RADIUS, COLOR_DIAL_FILL)
+	canvas.draw_circle(p, (ROTATE_RADIUS * ui_scale), COLOR_DIAL_FILL)
 
 	# Ring outline
-	canvas.draw_arc(p, ROTATE_RADIUS, 0, TAU, 48, col, 2.0, true)
+	canvas.draw_arc(p, (ROTATE_RADIUS * ui_scale), 0, TAU, 48, col, 2.0 * ui_scale, true)
 
 	# Crosshairs at center
-	var cross_size := 6.0
-	canvas.draw_line(p - Vector2(cross_size, 0), p + Vector2(cross_size, 0), col, 1.5)
-	canvas.draw_line(p - Vector2(0, cross_size), p + Vector2(0, cross_size), col, 1.5)
+	var cross_size := 6.0 * ui_scale
+	canvas.draw_line(p - Vector2(cross_size, 0), p + Vector2(cross_size, 0), col, 1.5 * ui_scale)
+	canvas.draw_line(p - Vector2(0, cross_size), p + Vector2(0, cross_size), col, 1.5 * ui_scale)
 
 	# Handle indicator on ring
 	var angle_rad := deg_to_rad(current_angle_deg)
-	var handle_pt := p + Vector2(cos(angle_rad), sin(angle_rad)) * ROTATE_RADIUS
-	canvas.draw_circle(handle_pt, 4.5, col)
-	canvas.draw_circle(handle_pt, 2.5, Color.WHITE)
+	var handle_pt := p + Vector2(cos(angle_rad), sin(angle_rad)) * (ROTATE_RADIUS * ui_scale)
+	canvas.draw_circle(handle_pt, 4.5 * ui_scale, col)
+	canvas.draw_circle(handle_pt, 2.5 * ui_scale, Color.WHITE)
 
 func _draw_scale_gizmo(canvas: PBUvCanvas, p: Vector2) -> void:
 	var hov_c := (hover_handle == HandleType.SCALE_UNIFORM or active_handle == HandleType.SCALE_UNIFORM)
@@ -306,34 +309,34 @@ func _draw_scale_gizmo(canvas: PBUvCanvas, p: Vector2) -> void:
 	var hov_v := (hover_handle == HandleType.SCALE_AXIS_V or active_handle == HandleType.SCALE_AXIS_V)
 
 	# U-axis scale arm
-	var u_end := p + Vector2(HANDLE_LENGTH, 0.0)
+	var u_end := p + Vector2((HANDLE_LENGTH * ui_scale), 0.0)
 	var col_u := COLOR_HOVER if hov_u else COLOR_AXIS_U
-	canvas.draw_line(p, u_end, col_u, 2.0)
-	var half_s := SCALE_BOX_SIZE * 0.5
-	var u_box := Rect2(u_end - Vector2(half_s, half_s), Vector2(SCALE_BOX_SIZE, SCALE_BOX_SIZE))
+	canvas.draw_line(p, u_end, col_u, 2.0 * ui_scale)
+	var half_s := (SCALE_BOX_SIZE * ui_scale) * 0.5
+	var u_box := Rect2(u_end - Vector2(half_s, half_s), Vector2((SCALE_BOX_SIZE * ui_scale), (SCALE_BOX_SIZE * ui_scale)))
 	canvas.draw_rect(u_box, col_u)
-	canvas.draw_rect(u_box, Color(0.1, 0.1, 0.1, 0.8), false, 1.0)
+	canvas.draw_rect(u_box, Color(0.1, 0.1, 0.1, 0.8), false, ui_scale)
 
 	# V-axis scale arm
-	var v_end := p + Vector2(0.0, HANDLE_LENGTH)
+	var v_end := p + Vector2(0.0, (HANDLE_LENGTH * ui_scale))
 	var col_v := COLOR_HOVER if hov_v else COLOR_AXIS_V
-	canvas.draw_line(p, v_end, col_v, 2.0)
-	var v_box := Rect2(v_end - Vector2(half_s, half_s), Vector2(SCALE_BOX_SIZE, SCALE_BOX_SIZE))
+	canvas.draw_line(p, v_end, col_v, 2.0 * ui_scale)
+	var v_box := Rect2(v_end - Vector2(half_s, half_s), Vector2((SCALE_BOX_SIZE * ui_scale), (SCALE_BOX_SIZE * ui_scale)))
 	canvas.draw_rect(v_box, col_v)
-	canvas.draw_rect(v_box, Color(0.1, 0.1, 0.1, 0.8), false, 1.0)
+	canvas.draw_rect(v_box, Color(0.1, 0.1, 0.1, 0.8), false, ui_scale)
 
 	# Center uniform box
 	var col_c := COLOR_HOVER if hov_c else COLOR_CENTER
-	var half_box := CENTER_BOX_SIZE * 0.5
-	var center_rect := Rect2(p - Vector2(half_box, half_box), Vector2(CENTER_BOX_SIZE, CENTER_BOX_SIZE))
+	var half_box := (CENTER_BOX_SIZE * ui_scale) * 0.5
+	var center_rect := Rect2(p - Vector2(half_box, half_box), Vector2((CENTER_BOX_SIZE * ui_scale), (CENTER_BOX_SIZE * ui_scale)))
 	canvas.draw_rect(center_rect, col_c)
-	canvas.draw_rect(center_rect, Color(0.1, 0.1, 0.1, 0.8), false, 1.0)
+	canvas.draw_rect(center_rect, Color(0.1, 0.1, 0.1, 0.8), false, ui_scale)
 
 func _draw_arrowhead(canvas: PBUvCanvas, tip: Vector2, direction: Vector2, color: Color) -> void:
 	var perp := Vector2(-direction.y, direction.x)
 	var p1 := tip
-	var p2 := tip - direction * ARROW_HEAD_SIZE + perp * (ARROW_HEAD_SIZE * 0.5)
-	var p3 := tip - direction * ARROW_HEAD_SIZE - perp * (ARROW_HEAD_SIZE * 0.5)
+	var p2 := tip - direction * (ARROW_HEAD_SIZE * ui_scale) + perp * ((ARROW_HEAD_SIZE * ui_scale) * 0.5)
+	var p3 := tip - direction * (ARROW_HEAD_SIZE * ui_scale) - perp * ((ARROW_HEAD_SIZE * ui_scale) * 0.5)
 	canvas.draw_colored_polygon(PackedVector2Array([p1, p2, p3]), color)
 
 func _point_to_segment_dist(p: Vector2, a: Vector2, b: Vector2) -> float:

@@ -53,7 +53,7 @@ func _build() -> void:
 	tod_row.name = "TimeOfDayRow"
 	tod_row.add_theme_constant_override("separation", 4)
 	box.add_child(tod_row)
-	for p_name in ["dawn", "day", "dusk", "night"]:
+	for p_name in PBEnvironment.get_preset_names():
 		var p: Dictionary = PBEnvironment.get_preset(p_name)
 		var btn := Button.new()
 		btn.name = "BtnEnv_" + p_name.capitalize()
