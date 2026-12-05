@@ -3,6 +3,32 @@
 Historical record of development phases, sign-off rounds, and version notes (v0.7.0 through v0.9.105).
 Active project instructions and conventions live in [CLAUDE.md](CLAUDE.md).
 
+## v0.9.192+sketchy.15 — editor startup: cached alpha checks and shape previews
+Measured in Lost Histories (five plugins, headless editor start): PoiBuilder
+spent ~0.85 s compiling its scripts and ~0.4 s in `_enter_tree`, most of it
+the Materials tab's project scan; then ~180 ms over the first frames
+rendering the Shapes previews.
+- **Texture alpha checks are kept on disk** (`.godot/editor/
+  poibuilder_alpha_cache.cfg`). The Materials tab classified every project
+  texture on each start by reading its pixels back and decoding them (~190 ms
+  for 54 textures). Entries are keyed by the image's and its .import's
+  modification times, so an edited or reimported image is checked again.
+- **The material scan skips resources that are not materials.** It loaded
+  every .tres it found to test its type (environments, meshes: up to 15 ms
+  each); the editor's file index answers that without loading. The scan went
+  from 336 ms to 127 ms (now mostly the textures the cards show).
+- **Shape previews are kept on disk** per plugin version (`.godot/editor/
+  poibuilder_shape_previews/<version>/`), so a restart shows them without
+  building and reading back each shape. Headless runs never save them (they
+  render nothing real).
+
+Compiling the scripts is the rest of the startup cost and is unchanged: every
+script references the others by class name, so creating the export dialog or
+UV editor later would not stop them compiling.
+
+Tests: test_pb_alpha_detect.gd (the disk cache reads a matching stamp back
+and decodes a stale one; generated textures never reach it).
+
 ## v0.9.192+sketchy.14 — door limits; normals threshold at float precision
 - **sketchy.13's normals test was too strict.** Its size-relative zero-area
   test (an angle under 1e-5) also skipped real but thin triangles, and a

@@ -106,3 +106,48 @@ func test_apply_prep_enables_transparency_on_apply() -> void:
 	var out := PBApplyPrep.prepare(incoming, previous)
 	assert_eq(out.transparency, BaseMaterial3D.TRANSPARENCY_ALPHA,
 		"Soft-alpha art applies as a blending material")
+
+## The editor keeps classifications on disk, keyed by the image's and its
+## .import's modification times: a restart reads the mode back instead of
+## decoding every texture again, and a changed stamp decodes afresh.
+func test_disk_cache_reuses_mode_until_the_image_changes() -> void:
+	const TEX := "res://addons/poibuilder/materials/textures/waterfall_core.png"
+	var file := "user://test_pb_alpha_cache.cfg"
+	DirAccess.remove_absolute(file)
+	PBAlphaDetect.disk_cache_file_override = file
+	PBAlphaDetect.clear_cache()
+	var tex: Texture2D = load(TEX)
+	assert_eq(PBAlphaDetect.classify_texture(tex), PBAlphaDetect.Mode.BLEND)
+	var cfg := ConfigFile.new()
+	assert_eq(cfg.load(file), OK, "the classification is written to the cache file")
+	var entry: Array = cfg.get_value("textures", TEX, [])
+	assert_eq(entry.size(), 2)
+	assert_eq(int(entry[1]), PBAlphaDetect.Mode.BLEND)
+
+	# Same stamp, different mode on disk: the next session takes the disk's word.
+	cfg.set_value("textures", TEX, [entry[0], PBAlphaDetect.Mode.CUTOUT])
+	cfg.save(file)
+	PBAlphaDetect.clear_cache()
+	assert_eq(PBAlphaDetect.classify_texture(tex), PBAlphaDetect.Mode.CUTOUT,
+		"a matching stamp is read back, not decoded")
+
+	# A different stamp (the image was edited or reimported): decoded again.
+	cfg.set_value("textures", TEX, ["0:0", PBAlphaDetect.Mode.CUTOUT])
+	cfg.save(file)
+	PBAlphaDetect.clear_cache()
+	assert_eq(PBAlphaDetect.classify_texture(tex), PBAlphaDetect.Mode.BLEND,
+		"a stale stamp is decoded again")
+
+	PBAlphaDetect.disk_cache_file_override = ""
+	PBAlphaDetect.clear_cache()
+	DirAccess.remove_absolute(file)
+
+## Generated textures have no image file, so they never reach the disk cache.
+func test_generated_textures_skip_the_disk_cache() -> void:
+	var file := "user://test_pb_alpha_cache.cfg"
+	DirAccess.remove_absolute(file)
+	PBAlphaDetect.disk_cache_file_override = file
+	var tex := ImageTexture.create_from_image(_make_image(4, 4, [0.0, 1.0]))
+	assert_eq(PBAlphaDetect.classify_texture(tex), PBAlphaDetect.Mode.CUTOUT)
+	assert_false(FileAccess.file_exists(file), "nothing written for a generated texture")
+	PBAlphaDetect.disk_cache_file_override = ""

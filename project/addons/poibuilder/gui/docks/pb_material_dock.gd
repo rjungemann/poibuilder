@@ -1179,11 +1179,56 @@ func _ensure_shape_previews() -> void:
 	var missing: Array[StringName] = []
 	for shape_id in shape_palette_ids():
 		if not _shape_preview_cache.has(shape_id):
-			missing.append(shape_id)
+			var saved := _load_shape_preview(shape_id)
+			if saved != null:
+				_shape_preview_cache[shape_id] = saved
+			else:
+				missing.append(shape_id)
 	if missing.is_empty():
 		_apply_shape_previews()
 		return
 	_render_shape_previews(missing)
+
+## Rendered previews are kept on disk (.godot/editor) per plugin version, so
+## a restart shows them without building each shape and reading it back from
+## the GPU (~180 ms over the first frames of every editor start).
+func _shape_preview_dir() -> String:
+	var paths := EditorInterface.get_editor_paths()
+	if paths == null:
+		return ""
+	return paths.get_project_settings_dir().path_join("poibuilder_shape_previews") \
+			.path_join(PBEditor.PLUGIN_VERSION.validate_filename())
+
+func _load_shape_preview(shape_id: StringName) -> Texture2D:
+	var dir := _shape_preview_dir()
+	if dir.is_empty():
+		return null
+	var path := dir.path_join("%s.png" % shape_id)
+	if not FileAccess.file_exists(path):
+		return null
+	var img := Image.load_from_file(path)
+	if img == null or img.is_empty():
+		return null
+	return ImageTexture.create_from_image(img)
+
+## Saves a rendered preview; the first save of a new plugin version removes
+## the previous versions' folders. Headless runs (imports, tests) render
+## nothing real, and must not leave blank previews for the editor to load.
+func _save_shape_preview(shape_id: StringName, img: Image) -> void:
+	var dir := _shape_preview_dir()
+	if dir.is_empty() or DisplayServer.get_name() == "headless":
+		return
+	if not DirAccess.dir_exists_absolute(dir):
+		var root := dir.get_base_dir()
+		var old := DirAccess.open(root)
+		if old != null:
+			for version in old.get_directories():
+				var old_dir := root.path_join(version)
+				for f in DirAccess.get_files_at(old_dir):
+					DirAccess.remove_absolute(old_dir.path_join(f))
+				DirAccess.remove_absolute(old_dir)
+		DirAccess.make_dir_recursive_absolute(dir)
+	img.save_png(dir.path_join("%s.png" % shape_id))
 
 ## Renders each palette shape once into a small SubViewport as a flat
 ## silhouette in the card's unique bright color (transparent background, so
@@ -1238,6 +1283,7 @@ func _render_shape_previews(shape_ids: Array[StringName]) -> void:
 		if img != null and not img.is_empty():
 			var tex := ImageTexture.create_from_image(img)
 			_shape_preview_cache[shape_id] = tex
+			_save_shape_preview(shape_id, img)
 		world_root.remove_child(mesh_instance)
 		mesh_instance.queue_free()
 
@@ -1486,10 +1532,12 @@ func refresh_materials() -> void:
 	# never reaches addons/poibuilder/materials/textures (4 levels down). This
 	# is where the water/particle/waterfall sheets and shipped stamps come
 	# from on a fresh project.
+	PBAlphaDetect.begin_batch()
 	_scan_dir_for_materials("res://addons/poibuilder/materials/textures")
 
 	# 4. Scan the rest of the project for materials and texture images
 	_scan_dir_for_materials("res://")
+	PBAlphaDetect.end_batch()
 
 	_collapse_duplicate_materials()
 	_rebuild_material_grid()
@@ -1576,7 +1624,7 @@ func _scan_dir_for_materials(dir_path: String, depth: int = 0) -> void:
 			else:
 				var ext := name_str.get_extension().to_lower()
 				if ext == "tres" or ext == "material":
-					if ResourceLoader.exists(full_path):
+					if ResourceLoader.exists(full_path) and _may_be_material(full_path):
 						var res = ResourceLoader.load(full_path)
 						if res is Material:
 							_append_material_once(res)
@@ -1604,6 +1652,18 @@ func _scan_dir_for_materials(dir_path: String, depth: int = 0) -> void:
 								_append_material_once(mat)
 		name_str = d.get_next()
 	d.list_dir_end()
+
+## False when the editor's file index says the resource is not a Material, so
+## the scan skips loading it (environments, meshes and other .tres files cost
+## up to 15 ms each to load just to be thrown away). Unknown means maybe.
+func _may_be_material(path: String) -> bool:
+	if not Engine.is_editor_hint():
+		return true
+	var efs := EditorInterface.get_resource_filesystem()
+	if efs == null:
+		return true
+	var type := efs.get_file_type(path)
+	return type.is_empty() or ClassDB.is_parent_class(type, &"Material")
 
 func _rebuild_material_grid() -> void:
 	if _material_grid == null:
