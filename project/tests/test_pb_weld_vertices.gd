@@ -78,3 +78,17 @@ func test_weld_all_top_corners_collapses_the_top_edge_loop():
 	assert_eq(data.shared_vertices.size(), 5, "8 - 4 + 1 top-center group")
 	# The top face degenerates to a point fan — still a valid mesh structure.
 	assert_eq(data.validate(), "", "Degenerate-but-structured mesh validates")
+
+## sketchy.13: a weld that would flatten every triangle (opposite corners of a
+## one-face plane) is refused, untouched; it left a zero-area mesh.
+func test_weld_refuses_to_flatten_the_whole_mesh():
+	var data := PBShapeFactory.create_shape(&"plane")
+	var before := PBCommand.copy_mesh_data(data)
+	var far := 0
+	for i in data.shared_vertices.size():
+		if data.positions[data.shared_vertices[i].indices[0]].distance_to(
+				data.positions[data.shared_vertices[0].indices[0]]) > 1.2:
+			far = i
+	assert_gt(far, 0, "found the opposite corner")
+	assert_false(PBMeshOps.weld_vertices(data, PackedInt32Array([0, far]))["ok"])
+	assert_true(PBCommand.mesh_data_matches(before, data), "nothing changed")

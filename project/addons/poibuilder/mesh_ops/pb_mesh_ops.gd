@@ -577,6 +577,22 @@ static func weld_vertices(mesh_data: PBMeshData, vertex_ids: PackedInt32Array) -
 		return _fail("Weld vertices: selection resolves to a single position")
 
 	centroid /= float(count)
+	# A weld that flattens every triangle (opposite corners of a one-face
+	# plane) leaves no surface: refuse it before anything moves.
+	var survives := false
+	for face in mesh_data.faces:
+		var idxs := face.get_indexes()
+		for t in range(0, idxs.size() - 2, 3):
+			var c := PackedVector3Array()
+			for k in 3:
+				c.append(centroid if seen.has(idxs[t + k]) else mesh_data.positions[idxs[t + k]])
+			if not _is_zero_area(c[0], c[1], c[2]):
+				survives = true
+				break
+		if survives:
+			break
+	if not survives:
+		return _fail("Weld vertices: that would flatten the whole mesh")
 	for idx in seen:
 		mesh_data.positions[idx] = centroid
 	_rebuild_welds(mesh_data)
@@ -2353,9 +2369,7 @@ static func _drop_degenerate_triangles(mesh_data: PBMeshData) -> PackedInt32Arra
 			var a := p[idxs[t]]
 			var b := p[idxs[t + 1]]
 			var c := p[idxs[t + 2]]
-			var longest := maxf((b - a).length_squared(), maxf((c - b).length_squared(), (a - c).length_squared()))
-			# Area against the triangle's own size: a sliver of any scale.
-			if (b - a).cross(c - a).length_squared() > longest * longest * 1e-10:
+			if not _is_zero_area(a, b, c):
 				good.append_array(PackedInt32Array([idxs[t], idxs[t + 1], idxs[t + 2]]))
 		if good.size() == idxs.size():
 			remap.append(kept.size())
@@ -2373,6 +2387,12 @@ static func _drop_degenerate_triangles(mesh_data: PBMeshData) -> PackedInt32Arra
 		return PackedInt32Array()
 	mesh_data.faces = kept
 	return remap
+
+## A triangle with coincident or collinear corners, by its area against its
+## own size (a sliver of any scale).
+static func _is_zero_area(a: Vector3, b: Vector3, c: Vector3) -> bool:
+	var longest := maxf((b - a).length_squared(), maxf((c - b).length_squared(), (a - c).length_squared()))
+	return (b - a).cross(c - a).length_squared() <= longest * longest * 1e-10
 
 ## _drop_degenerate_triangles for an op that reports `new_ids`: rebuilds the
 ## topology when it dropped anything, and returns the ids that survived.

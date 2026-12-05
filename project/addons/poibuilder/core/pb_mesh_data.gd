@@ -533,7 +533,12 @@ func calculate_normals() -> PackedVector3Array:
 			# Internal data is CCW-from-outside (Unity convention) —
 			# normal = edge1 × edge2 points outward
 			var cross_prod: Vector3 = edge1.cross(edge2)
-			if cross_prod.is_zero_approx():
+			# Zero area against the triangle's own size: is_zero_approx's fixed
+			# 1e-5 skipped every triangle a few millimetres across (fine trim
+			# profiles), leaving their corners with zero normals.
+			var longest: float = maxf(edge1.length_squared(), maxf(edge2.length_squared(),
+				(positions[i2] - positions[i1]).length_squared()))
+			if cross_prod.length_squared() <= longest * longest * 1e-10:
 				continue
 			var normal: Vector3 = cross_prod.normalized()
 			normals[i0] = normal

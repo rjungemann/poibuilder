@@ -144,6 +144,16 @@ static func get_default_values(shape_id: StringName) -> Dictionary:
 
 ## Regenerates the shape's PBMeshData from a (possibly partial) values dict.
 ## Returns null for unknown shapes.
+## The torus tube's largest share of its outer radius. The ring sits at
+## outer - tube, so a tube of half the outer radius or more reaches the axis:
+## its inner vertices met at the centre (zero-area triangles, black shading)
+## and past it the tube passed through itself. The drag allowed 95 %.
+const TORUS_MAX_TUBE := 0.45
+## The arch's largest thickness as a share of its radius: thicker, the inner
+## arc shrank to a point (the generator kept 0.1 % of it), and its faces'
+## normals came out zero.
+const ARCH_MAX_THICKNESS := 0.9
+
 static func build(shape_id: StringName, values: Dictionary = {}) -> PBMeshData:
 	var v := get_default_values(shape_id)
 	for key in values:
@@ -181,10 +191,14 @@ static func build(shape_id: StringName, values: Dictionary = {}) -> PBMeshData:
 			var sh: float = float(v.get("height", v.get("depth", 1.0)))
 			data = PBShapeGenerators.create_sprite(sw, sh)
 		&"arch":
+			# Clamped here so Edit Params shows the thickness that was built.
+			v["thickness"] = minf(v["thickness"], v["radius"] * ARCH_MAX_THICKNESS)
 			data = PBShapeComplex.create_arch(v["radius"], v["depth"], v["thickness"], int(v["sides"]), v["sweep"])
 		&"sphere":
 			data = PBShapeComplex.create_sphere(v["radius"], int(v["subdivisions"]))
 		&"torus":
+			# Clamped here so Edit Params shows the tube that was built.
+			v["tube_radius"] = minf(v["tube_radius"], v["outer_radius"] * TORUS_MAX_TUBE)
 			var inner: float = maxf(0.01, v["outer_radius"] - v["tube_radius"])
 			data = PBShapeComplex.create_torus(inner, v["tube_radius"])
 		&"ngon":
@@ -470,7 +484,7 @@ static func apply_drag_extents(values: Dictionary, u_size: float, v_size: float,
 			# The torus tube must never outgrow the ring.
 			if values.has("tube_radius") and values.has("outer_radius"):
 				values["tube_radius"] = minf(values["tube_radius"],
-					values["outer_radius"] * 0.95)
+					values["outer_radius"] * TORUS_MAX_TUBE)
 
 ## Best-effort reverse lookup for apply_drag_extents: the values keys encode
 ## which round shape this is (sphere radius / torus outer_radius).

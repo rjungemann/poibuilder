@@ -608,3 +608,30 @@ func test_curved_stairs_steps_quantize_to_grid():
 	PBShapeParams.apply_drag_extents(values2, 3.0, 2.0, 1.83, {}, 0.25)
 	assert_eq(int(values2["steps"]), 7, "1.83m at 0.25m snap rounds to 7 steps")
 	assert_gt(float(values2["curvature"]), 0.0, "Curvature must be derived positive")
+
+static func _zero_area_triangles(md: PBMeshData) -> int:
+	var n := 0
+	for f in md.faces:
+		var ix: PackedInt32Array = f.get_indexes()
+		for t in range(0, ix.size(), 3):
+			if (md.positions[ix[t + 1]] - md.positions[ix[t]]).cross(md.positions[ix[t + 2]] - md.positions[ix[t]]).length() < 1e-9:
+				n += 1
+	return n
+
+## sketchy.13: shapes at their parameter limits build clean surfaces.
+## The torus tube is held under half the outer radius (it reached the axis),
+## the arch's thickness under 90 % of its radius (the inner arc shrank to a
+## point), and the clamped values are what Edit Params shows. A curved step
+## wider than 30° is built in segments (one step over 180° was a flat line).
+func test_round_shapes_at_their_limits():
+	var torus := PBShapeParams.build(&"torus", {"outer_radius": 50.0, "tube_radius": 25.0})
+	assert_eq(_zero_area_triangles(torus), 0, "torus at max")
+	assert_almost_eq(float(torus.shape_params["tube_radius"]), 50.0 * PBShapeParams.TORUS_MAX_TUBE, 0.0001)
+	var arch := PBShapeParams.build(&"arch", {"radius": 0.2, "thickness": 8.0})
+	for n in arch.calculate_normals():
+		assert_gt(n.length(), 0.5, "arch normals")
+	assert_almost_eq(float(arch.shape_params["thickness"]), 0.2 * PBShapeParams.ARCH_MAX_THICKNESS, 0.0001)
+	for cv in [180.0, 360.0, -360.0]:
+		var stair := PBShapeParams.build(&"curved_stair", {"steps": 1.0, "curvature": cv})
+		assert_eq(_zero_area_triangles(stair), 0, "one curved step over %s°" % cv)
+		assert_eq(stair.validate(), "")

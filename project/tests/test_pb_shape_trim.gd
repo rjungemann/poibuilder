@@ -77,3 +77,22 @@ func test_profiles_have_no_repeated_points_or_zero_area_triangles():
 				if (md.positions[ix[t + 1]] - md.positions[ix[t]]).cross(md.positions[ix[t + 2]] - md.positions[ix[t]]).length() < 1e-9:
 					degenerate += 1
 		assert_eq(degenerate, 0, "profile %d trim has no zero-area triangles" % profile)
+
+## sketchy.13: a fine trim (millimetres deep, many arc segments) has a normal
+## at every corner; triangles that small were skipped as zero-area.
+func test_fine_trims_have_normals_everywhere():
+	var values := PBShapeParams.get_default_values(&"trim")
+	values["profile"] = float(PBShapeTrim.ProfileType.ROUND)
+	values["length"] = 48.18
+	values["depth"] = 0.00511
+	values["height"] = 0.561
+	values["arc_segments"] = 14.0
+	values["upside_down"] = 1.0
+	for flip in [0.0, 1.0]:
+		values["flip_side"] = flip
+		var md := PBShapeParams.build(&"trim", values)
+		var zero := 0
+		for n in md.calculate_normals():
+			if n.length() < 0.5:
+				zero += 1
+		assert_eq(zero, 0, "no zero normals (flip_side %s)" % flip)

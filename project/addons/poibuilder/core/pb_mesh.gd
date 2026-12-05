@@ -43,13 +43,6 @@ func set_show_collider(value: bool) -> void:
 var _collider_type_explicit: bool = false
 
 # ==============================================================================
-# Internal State
-# ==============================================================================
-
-## Whether the compiled mesh needs rebuilding.
-var _needs_rebuild: bool = false
-
-# ==============================================================================
 # Lifecycle
 # ==============================================================================
 
@@ -197,7 +190,6 @@ func set_collider_type(value: int) -> void:
 ## Sets the PBMeshData resource. Marks for rebuild and triggers rebuild if inside scene tree.
 func set_pb_mesh_data(value: PBMeshData) -> void:
 	pb_mesh_data = value
-	_needs_rebuild = true
 	if not _collider_type_explicit:
 		if is_stairs():
 			collider_type = ColliderType.RAMP
@@ -218,13 +210,11 @@ func rebuild() -> void:
 	if pb_mesh_data == null:
 		mesh = null
 		_sync_overflow_chunks([])
-		_needs_rebuild = false
 		_update_collider()
 		return
 	var chunks := pb_mesh_data.to_array_meshes()
 	mesh = chunks[0]
 	_sync_overflow_chunks(chunks)
-	_needs_rebuild = false
 	_update_collider()
 	mesh_rebuilt.emit()
 ## Fast-path rebuild for position-only edits (active element dragging).
@@ -233,12 +223,10 @@ func rebuild() -> void:
 func rebuild_positions() -> void:
 	if pb_mesh_data == null:
 		mesh = null
-		_needs_rebuild = false
 		return
 	var chunks := pb_mesh_data.to_array_meshes(true)
 	mesh = chunks[0]
 	_sync_overflow_chunks(chunks)
-	_needs_rebuild = false
 	mesh_rebuilt.emit()
 
 # ==============================================================================

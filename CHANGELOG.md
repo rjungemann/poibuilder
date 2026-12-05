@@ -3,6 +3,31 @@
 Historical record of development phases, sign-off rounds, and version notes (v0.7.0 through v0.9.105).
 Active project instructions and conventions live in [CLAUDE.md](CLAUDE.md).
 
+## v0.9.192+sketchy.13 — audit edge cases: weld, shape limits, fine normals
+The open edge cases from the game project's docs/plans/poibuilder-audit.md.
+- **Weld refuses to flatten the whole mesh** (opposite corners of a one-face
+  plane), untouched; it left a zero-area mesh.
+- **Torus tube under half the outer radius** (`TORUS_MAX_TUBE`, 0.45): the
+  ring sits at outer - tube, so at half or more the tube reached the axis
+  (zero-area triangles there) and passed through itself. The height drag
+  allowed 95 %; it uses the same limit now.
+- **Arch thickness under 90 % of its radius** (`ARCH_MAX_THICKNESS`): the
+  inner arc shrank to a point and its faces' normals came out zero. Both
+  clamps are written back to the shape's params, so Edit Params shows them.
+- **Curved stair steps wider than 30° are built in segments**
+  (`MAX_STEP_SEGMENT`): one flat tread or wall across a wide step cut its
+  chord, and a single step over 180° was a line. Default stairs (22.5° steps)
+  are unchanged.
+- **Normals for tiny triangles.** `calculate_normals` skipped triangles by
+  `is_zero_approx` (a fixed 1e-5), so fine trims (millimetres deep) had
+  corners with zero normals; it now tests area against the triangle's size.
+- `PBMesh._needs_rebuild` removed (only tests read it).
+
+Tests: test_pb_weld_vertices.gd, test_pb_shape_trim.gd (fine trim normals),
+test_pb_shapes_complex.gd (torus, arch and curved stair at their limits). A
+sweep of every shape at its parameters' limits and 300 random settings each
+(4654 builds) finds no zero-area triangles or zero normals.
+
 ## v0.9.192+sketchy.12 — audit smaller items: zero-area triangles, Merge Faces folds, shared sprite materials, leaner saves
 - **No zero-area triangles after Weld, Collapse, Connect and Fill Hole.**
   `_drop_degenerate_triangles` drops triangles with coincident or collinear

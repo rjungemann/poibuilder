@@ -689,6 +689,10 @@ static func curved_stairs_sizing(rect_w: float, rect_d: float, inner_ratio: floa
 		"rotate_90": swap,
 	}
 
+## The widest arc a curved step's tread or wall spans as one flat piece
+## (create_curved_stairs splits wider steps into segments).
+const MAX_STEP_SEGMENT := PI / 6.0
+
 static func create_curved_stairs(
 	stair_width: float = 1.5,
 	height: float = 2.0,
@@ -725,7 +729,6 @@ static func create_curved_stairs(
 		var y1: float = -hh + float(s + 1) * step_h
 
 		var v0 := Vector3(-cos(inc0), 0.0, sin(inc0))
-		var v1 := Vector3(-cos(inc1), 0.0, sin(inc1))
 
 		# 1. Riser: vertical face at angle inc0, normal facing against climb (-Z at start)
 		var r0 := Vector3(v0.x * r_out, y0, v0.z * r_out)
@@ -734,52 +737,48 @@ static func create_curved_stairs(
 		var r3 := Vector3(v0.x * r_in,  y0, v0.z * r_in)
 		_add_quad(positions, textures0, faces, r0, r1, r2, r3)
 
-		# 2. Tread: horizontal step top at y1, normal +Y
-		if is_pie:
-			var t_center := Vector3(0.0, y1, 0.0)
-			var t_out0 := Vector3(v0.x * r_out, y1, v0.z * r_out)
-			var t_out1 := Vector3(v1.x * r_out, y1, v1.z * r_out)
-			_add_tri(positions, textures0, faces, t_center, t_out0, t_out1)
-		else:
-			var t0 := Vector3(v0.x * r_in,  y1, v0.z * r_in)
-			var t1 := Vector3(v0.x * r_out, y1, v0.z * r_out)
-			var t2 := Vector3(v1.x * r_out, y1, v1.z * r_out)
-			var t3 := Vector3(v1.x * r_in,  y1, v1.z * r_in)
-			_add_quad(positions, textures0, faces, t0, t1, t2, t3)
+		# 2. Tread and 3. walls, in arc segments of at most MAX_STEP_SEGMENT:
+		# one flat piece across a wide step cut its chord (a single step over
+		# 180° gave a tread whose corners all lay on one line, zero area).
+		var segs: int = maxi(1, ceili((inc1 - inc0) / MAX_STEP_SEGMENT - 0.0001))
+		for k in range(segs):
+			var a0: float = lerpf(inc0, inc1, float(k) / float(segs))
+			var a1: float = lerpf(inc0, inc1, float(k + 1) / float(segs))
+			var u0 := Vector3(-cos(a0), 0.0, sin(a0))
+			var u1 := Vector3(-cos(a1), 0.0, sin(a1))
 
-		if sides:
-			# Outer wall under step s (facing radially outward)
-			var ow_b0 := Vector3(v0.x * r_out, -hh, v0.z * r_out)
-			var ow_b1 := Vector3(v1.x * r_out, -hh, v1.z * r_out)
-			var ow_t1 := Vector3(v1.x * r_out,  y1, v1.z * r_out)
-			if s == 0:
-				var ow_t0 := Vector3(v0.x * r_out, y1, v0.z * r_out)
-				_add_quad(positions, textures0, faces, ow_b0, ow_b1, ow_t1, ow_t0)
+			# Tread: horizontal step top at y1, normal +Y
+			if is_pie:
+				_add_tri(positions, textures0, faces, Vector3(0.0, y1, 0.0),
+					Vector3(u0.x * r_out, y1, u0.z * r_out), Vector3(u1.x * r_out, y1, u1.z * r_out))
 			else:
-				var ow_t0 := Vector3(v0.x * r_out, y0, v0.z * r_out)
-				_add_quad(positions, textures0, faces, ow_b0, ow_b1, ow_t1, ow_t0)
-				# Connecting vertical triangle under the tread
-				var tri0 := Vector3(v0.x * r_out, y0, v0.z * r_out)
-				var tri1 := Vector3(v1.x * r_out, y1, v1.z * r_out)
-				var tri2 := Vector3(v0.x * r_out, y1, v0.z * r_out)
-				_add_tri(positions, textures0, faces, tri0, tri1, tri2)
+				_add_quad(positions, textures0, faces,
+					Vector3(u0.x * r_in, y1, u0.z * r_in), Vector3(u0.x * r_out, y1, u0.z * r_out),
+					Vector3(u1.x * r_out, y1, u1.z * r_out), Vector3(u1.x * r_in, y1, u1.z * r_in))
 
-			# Inner wall under step s (facing radially inward toward center)
+			if not sides:
+				continue
+			# The wall under the step reaches y1. Its first segment starts at
+			# y0 where it meets the previous step's wall (no T-junction there),
+			# with a triangle filling up to the tread.
+			var joins_previous: bool = s > 0 and k == 0
+			# Outer wall (facing radially outward)
+			var ow_b0 := Vector3(u0.x * r_out, -hh, u0.z * r_out)
+			var ow_b1 := Vector3(u1.x * r_out, -hh, u1.z * r_out)
+			var ow_t1 := Vector3(u1.x * r_out, y1, u1.z * r_out)
+			var ow_t0 := Vector3(u0.x * r_out, y0 if joins_previous else y1, u0.z * r_out)
+			_add_quad(positions, textures0, faces, ow_b0, ow_b1, ow_t1, ow_t0)
+			if joins_previous:
+				_add_tri(positions, textures0, faces, ow_t0, ow_t1, Vector3(u0.x * r_out, y1, u0.z * r_out))
+			# Inner wall (facing radially inward toward center)
 			if not is_pie:
-				var iw_b0 := Vector3(v0.x * r_in, -hh, v0.z * r_in)
-				var iw_b1 := Vector3(v1.x * r_in, -hh, v1.z * r_in)
-				var iw_t1 := Vector3(v1.x * r_in,  y1, v1.z * r_in)
-				if s == 0:
-					var iw_t0 := Vector3(v0.x * r_in, y1, v0.z * r_in)
-					_add_quad(positions, textures0, faces, iw_b1, iw_b0, iw_t0, iw_t1)
-				else:
-					var iw_t0 := Vector3(v0.x * r_in, y0, v0.z * r_in)
-					_add_quad(positions, textures0, faces, iw_b1, iw_b0, iw_t0, iw_t1)
-					# Connecting vertical triangle under the tread
-					var itri0 := Vector3(v0.x * r_in, y0, v0.z * r_in)
-					var itri1 := Vector3(v0.x * r_in, y1, v0.z * r_in)
-					var itri2 := Vector3(v1.x * r_in, y1, v1.z * r_in)
-					_add_tri(positions, textures0, faces, itri0, itri1, itri2)
+				var iw_b0 := Vector3(u0.x * r_in, -hh, u0.z * r_in)
+				var iw_b1 := Vector3(u1.x * r_in, -hh, u1.z * r_in)
+				var iw_t1 := Vector3(u1.x * r_in, y1, u1.z * r_in)
+				var iw_t0 := Vector3(u0.x * r_in, y0 if joins_previous else y1, u0.z * r_in)
+				_add_quad(positions, textures0, faces, iw_b1, iw_b0, iw_t0, iw_t1)
+				if joins_previous:
+					_add_tri(positions, textures0, faces, iw_t0, Vector3(u0.x * r_in, y1, u0.z * r_in), iw_t1)
 	if sides:
 		# Back wall at final angle cir, from -hh to +hh
 		var v_end := Vector3(-cos(cir), 0.0, sin(cir))

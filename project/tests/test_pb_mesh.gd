@@ -14,7 +14,6 @@ func test_default_state():
 
 	assert_null(pb.pb_mesh_data, "Default pb_mesh_data should be null")
 	assert_null(pb.mesh, "Default mesh should be null")
-	assert_false(pb._needs_rebuild, "Default _needs_rebuild should be false")
 	assert_eq(pb.vertex_count(), 0, "Default vertex count should be 0")
 	assert_eq(pb.face_count(), 0, "Default face count should be 0")
 	assert_eq(pb.triangle_count(), 0, "Default triangle count should be 0")
@@ -34,7 +33,6 @@ func test_set_mesh_data_outside_tree():
 
 	assert_not_null(pb.pb_mesh_data, "pb_mesh_data should be set")
 	assert_null(pb.mesh, "Mesh should NOT be compiled yet because node is not in scene tree")
-	assert_true(pb._needs_rebuild, "_needs_rebuild should be true when set outside scene tree")
 
 # ==============================================================================
 # 3. Add to Tree & Rebuild
@@ -50,7 +48,6 @@ func test_add_to_tree_and_rebuild():
 
 	assert_not_null(pb.mesh, "Mesh should not be null after rebuild in tree")
 	assert_true(pb.mesh is ArrayMesh, "Mesh should be an instance of ArrayMesh")
-	assert_false(pb._needs_rebuild, "_needs_rebuild should be false after rebuild")
 	assert_eq(pb.mesh.get_surface_count(), 1, "Cube mesh should have 1 surface")
 
 func test_ready_auto_rebuilds_when_added_to_tree():
@@ -63,7 +60,6 @@ func test_ready_auto_rebuilds_when_added_to_tree():
 	assert_not_null(pb.mesh, "Mesh should be auto-compiled by _ready() when entering scene tree")
 	assert_true(pb.mesh is ArrayMesh, "Mesh should be an ArrayMesh")
 	assert_eq(pb.mesh.get_surface_count(), 1, "Should have 1 surface from cube")
-	assert_false(pb._needs_rebuild, "_needs_rebuild should be false after ready rebuild")
 
 # ==============================================================================
 # 4. Cube via Factory Method
@@ -141,7 +137,6 @@ func test_null_mesh_data():
 	pb.pb_mesh_data = null
 
 	assert_null(pb.mesh, "Setting pb_mesh_data to null while in tree should clear mesh to null")
-	assert_false(pb._needs_rebuild, "_needs_rebuild should be false after clearing to null")
 	assert_eq(pb.vertex_count(), 0, "vertex_count() should return 0 when pb_mesh_data is null")
 	assert_eq(pb.face_count(), 0, "face_count() should return 0 when pb_mesh_data is null")
 
@@ -151,7 +146,6 @@ func test_rebuild_with_null_mesh_data_outside_tree():
 	pb.rebuild()
 
 	assert_null(pb.mesh, "Rebuild with null pb_mesh_data should leave mesh as null")
-	assert_false(pb._needs_rebuild, "_needs_rebuild should be false")
 
 # ==============================================================================
 # 8. Replace Mesh Data
