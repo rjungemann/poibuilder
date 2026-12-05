@@ -10,10 +10,10 @@ The PoiBuilder menu's [[btn:materials::PoiBuilder Dock]] focuses the PoiBuilder 
 | Mode | What it does |
 |---|---|
 | **Material** | The palette below — per-face assignment, drag-and-drop, UV speed. |
+| **Shapes** | Always-armed primitive placement: pick a shape, drag it on any surface. Its shape cards replace the material palette; new shapes take the default material (★ in the Material tab). |
 | **Paint** | The splat brush — see [Paint & stamps](paint.html). |
 | **Stamp** | Decal stamps in one click. |
 | **Sprite** | Always-armed billboard placement. |
-| **Shapes** | Always-armed primitive placement: pick a shape, drag it on any surface. |
 | **Particles** | Click-to-place particle emitters (PSP-budget aware). |
 
 The palette itself:

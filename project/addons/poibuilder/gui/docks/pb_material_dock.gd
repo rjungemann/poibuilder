@@ -84,6 +84,10 @@ var _btn_mode_sprite: Button
 var _btn_mode_shape: Button
 var _btn_mode_particle: Button
 var _mode_row: HFlowContainer
+## The material palette: its filter row and cards. Hidden in Shapes mode,
+## whose shape cards are the palette there (new shapes take the default
+## material; the Material tab assigns others).
+var _palette_box: VBoxContainer
 # UI Nodes - Layout
 ## The one scroll below the mode row: the palette and the tools scroll together.
 var _body_scroll: ScrollContainer
@@ -384,6 +388,10 @@ func _build_ui() -> void:
 	_btn_mode_particle.pressed.connect(func(): _set_dock_mode(DockMode.PARTICLE))
 	mode_row.add_child(_btn_mode_particle)
 
+	# Shapes sits next to Material: both build the level's geometry, the other
+	# four decorate it. (The DockMode values keep their order.)
+	mode_row.move_child(_btn_mode_shape, 1)
+
 	var mode_group := ButtonGroup.new()
 	for entry in [[_btn_mode_mat, "Material", ["StandardMaterial3D", "Material"]],
 			[_btn_mode_paint, "Paint", ["Paint", "Edit", "CanvasItem"]],
@@ -428,8 +436,10 @@ func _build_ui() -> void:
 	_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_body_scroll.add_child(_body)
 	var palette_box := VBoxContainer.new()
+	palette_box.name = "MaterialPalette"
 	palette_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_body.add_child(palette_box)
+	_palette_box = palette_box
 
 	# 2. Palette header: filter, card size, add, rescan — one row (the
 	# "Palette" title row above it said what the cards already show).
@@ -955,6 +965,7 @@ func _set_dock_mode(new_mode: DockMode) -> void:
 	_stamp_tool_section.visible = (dock_mode == DockMode.STAMP)
 	_sprite_tool_section.visible = (dock_mode == DockMode.SPRITE)
 	_shape_tool_section.visible = (dock_mode == DockMode.SHAPE)
+	_palette_box.visible = dock_mode != DockMode.SHAPE
 	_particle_tool_section.visible = (dock_mode == DockMode.PARTICLE)
 
 	if paint_controller != null:
@@ -1598,15 +1609,16 @@ func _rebuild_material_grid() -> void:
 		return
 	for c in _material_grid.get_children():
 		c.queue_free()
+	if dock_mode == DockMode.SHAPE:
+		return  # the material palette is hidden there
 
 	for mat in _project_materials:
 		if mat == null:
 			continue
 		# Pickers must not cross-populate: sprites, stamps, particles and paint
 		# textures are categorized (PBAssetCatalog) and each mode sees only its
-		# own set. MATERIAL and SHAPE share ONE palette — real materials plus
-		# plain paint textures; billboards, stamps and particles stay in their
-		# own tabs instead of flooding Material & UV.
+		# own set. MATERIAL's palette is real materials plus plain paint
+		# textures; billboards, stamps and particles stay in their own tabs.
 		if dock_mode == DockMode.PAINT or dock_mode == DockMode.STAMP or dock_mode == DockMode.SPRITE \
 				or dock_mode == DockMode.PARTICLE:
 			if not mat.has_meta("source_texture_path"):
@@ -1625,7 +1637,7 @@ func _rebuild_material_grid() -> void:
 				DockMode.PARTICLE:
 					if cat != "particle":
 						continue
-		elif dock_mode == DockMode.MATERIAL or dock_mode == DockMode.SHAPE:
+		elif dock_mode == DockMode.MATERIAL:
 			if mat.has_meta("source_texture_path") \
 					and PBAssetCatalog.classify_path(mat.get_meta("source_texture_path")) != "texture":
 				continue
@@ -1649,7 +1661,7 @@ func _create_material_card(mat: Material) -> Control:
 	btn.set_meta("pb_card_name", mat_name.to_lower() + " " + _get_material_or_texture_path(mat).get_file().to_lower())
 	var tooltip := mat_name
 	match dock_mode:
-		DockMode.MATERIAL, DockMode.SHAPE:
+		DockMode.MATERIAL:
 			tooltip += "\nLeft-click: Apply to selected face(s)\nRight-click: Set as default"
 		DockMode.PAINT:
 			tooltip += "\nLeft-click: Select as active paint brush texture"
@@ -1673,7 +1685,7 @@ func _create_material_card(mat: Material) -> Control:
 	# Left-click routing based on active dock mode
 	btn.pressed.connect(func():
 		match dock_mode:
-			DockMode.MATERIAL, DockMode.SHAPE:
+			DockMode.MATERIAL:
 				_apply_material_to_selection(mat)
 			DockMode.PAINT:
 				_select_paint_material(mat)

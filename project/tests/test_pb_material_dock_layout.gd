@@ -222,6 +222,25 @@ func test_material_sections_fold_and_remember():
 	assert_true(scrolling.folded, "Scrolling starts folded")
 	assert_false((dock._uv_and_tint_section.get_node("UVSection") as FoldableContainer).folded, "UV starts open")
 
+## v0.9.192+sketchy.6: Shapes sits beside Material (both build geometry).
+func test_shapes_tab_is_second():
+	assert_eq(dock._mode_row.get_children(), [dock._btn_mode_mat, dock._btn_mode_shape, dock._btn_mode_paint,
+		dock._btn_mode_stamp, dock._btn_mode_sprite, dock._btn_mode_particle])
+
+## Shapes mode shows its shape cards only: the material palette (filter row
+## and cards) belongs to the Material tab.
+func test_shapes_mode_hides_the_material_palette():
+	dock.refresh_materials()
+	dock.set_dock_mode(PBMaterialDock.DockMode.SHAPE)
+	await wait_process_frames(1)
+	assert_false(dock._palette_box.visible, "no material palette in Shapes mode")
+	assert_eq(_live_cards().size(), 0, "and no material cards built for it")
+	assert_true(dock._shape_palette_grid.is_visible_in_tree(), "the shape cards show")
+	dock.set_dock_mode(PBMaterialDock.DockMode.MATERIAL)
+	await wait_process_frames(1)
+	assert_true(dock._palette_box.visible, "the Material tab has its palette")
+	assert_gt(_live_cards().size(), 0, "with its cards")
+
 static func _field_name(r: Range) -> String:
 	if r is SpinBox:
 		return (r as SpinBox).prefix

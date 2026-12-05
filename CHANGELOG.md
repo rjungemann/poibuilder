@@ -3,6 +3,21 @@
 Historical record of development phases, sign-off rounds, and version notes (v0.7.0 through v0.9.105).
 Active project instructions and conventions live in [CLAUDE.md](CLAUDE.md).
 
+## v0.9.192+sketchy.6 — Shapes beside Material, without the material palette
+Request: remove the materials from the Shapes pane ("there's already a
+materials pane") and put the Shapes tab to the right of the Material tab.
+- **Shapes mode hides the material palette** (`_palette_box`: the filter row
+  and the cards) and builds no material cards; its shape cards and Placement
+  are the whole pane (193 px of content at 175 %, was 533). New shapes take
+  the default material (★, set in the Material tab), as before. The card
+  tooltip and click routing lose their now-unreachable Shapes branches.
+- **Tab order**: Material, Shapes, Paint, Stamp, Sprite, Particles (the
+  `DockMode` values keep their order; only the row moves).
+
+Tests: test_pb_material_dock_layout.gd — Shapes is the second tab; Shapes
+mode shows no material palette or cards and the Material tab gets them back
+(both fail on sketchy.5). Docs: Materials and Interface pages.
+
 ## v0.9.192+sketchy.5 — the PoiBuilder dock
 Round 3 of the compact-UI plan: the Material & UV dock is the **PoiBuilder**
 dock, without its help paragraphs, in compact rows.
