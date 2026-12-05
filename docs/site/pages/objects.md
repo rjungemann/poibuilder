@@ -3,7 +3,7 @@ title: Objects & CSG
 lead: Merge, mirror, pivots, freeze. Poibuilderize turns any MeshInstance3D or CSG into an editable mesh. Booleans pick the target first and the cutter last.
 ---
 
-Row 4 of the toolbar (Extended Tools).
+The toolbar's operations in Object mode; the CSG booleans are in its CSG menu.
 
 ## Object ops
 
@@ -21,7 +21,7 @@ Combines multiple selected PBMesh nodes into one, baking relative transforms.
 
 ## Object state — Lit & Cast Shadows
 
-Row 3 (Extended Tools) carries two toggles that apply to the whole scene
+The Shading menu (Object mode) carries two toggles that apply to the whole scene
 selection — any `PBMesh`, `MeshInstance3D` or CSG node:
 
 - [[btn:obj_lit::Lit]] — shading on/off. Unlit objects render at full brightness and

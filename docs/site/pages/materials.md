@@ -5,7 +5,7 @@ lead: Per-face materials, auto-UV that does not stretch on resize, and a dock th
 
 ## The dock
 
-Toolbar [[btn:materials::Material]] focuses the Material & UV dock. It is a normal Godot dock (below the Inspector in a fresh layout; move it, float it, or put it in the bottom panel, see [Interface](interface.html#docks)). Six modes sit on one row of icon buttons at the top. Hover an icon for its name:
+The PoiBuilder menu's [[btn:materials::PoiBuilder Dock]] focuses the Material & UV dock. It is a normal Godot dock (below the Inspector in a fresh layout; move it, float it, or put it in the bottom panel, see [Interface](interface.html#docks)). Six modes sit on one row of icon buttons at the top. Hover an icon for its name:
 
 | Mode | What it does |
 |---|---|
@@ -44,7 +44,7 @@ If a ramp still looks stretched, that is a projection job: [UV editor](uv.html).
 
 ## Smoothing
 
-[[btn:smooth_auto::Auto Smooth]] (row 3) sets smoothing groups from a 45° dihedral. Hard edges stay hard; shallow joins pick up shared normals. Lighting, not geometry.
+[[btn:smooth_auto::Auto Smooth]] (Object mode's operations) sets smoothing groups from a 45° dihedral. Hard edges stay hard; shallow joins pick up shared normals. Lighting, not geometry.
 
 ## Particle emitters
 

@@ -3,7 +3,7 @@ title: Mesh operations
 lead: Topology-rewriting ops undo as a whole-mesh snapshot. Ops that create faces select their output.
 ---
 
-All of these live on toolbar row 1. Grey means the current selection cannot feed the op.
+Each shows on the toolbar in the modes it works in (Face, Edge, Vertex; a few under Face mode's ⋮). Grey means the current selection cannot feed the op.
 
 ## Extrude
 
@@ -96,7 +96,7 @@ Cut a face along a drawn path.
 Click points on any surface to draw a custom polygon base, Enter to extrude height.
 :::
 
-Toolbar [[btn:ngon]]: click a polygon on a surface, [[kbd:Enter]], drag height. Any floor plan becomes a volume.
+New Shape menu → [[btn:ngon::Ngon]]: click a polygon on a surface, [[kbd:Enter]], drag height. Any floor plan becomes a volume.
 
 :::shot edit-ngon.png
 Draw any polygon and extrude it.

@@ -131,6 +131,7 @@ func test_edit_params_disabled_for_unmarked_mesh():
 	var tb := _make_toolbar()
 	assert_true(tb._btn_edit_params.disabled,
 		"A mesh without shape bookkeeping cannot re-edit params")
+	assert_false(tb._btn_edit_params.visible, "and the button hides (it only shows when it applies)")
 
 func test_edit_params_enabled_for_pristine_shape():
 	var tb := _make_toolbar()
@@ -143,6 +144,7 @@ func test_edit_params_enabled_for_pristine_shape():
 	tb._on_selection_info_changed()
 	assert_false(tb._btn_edit_params.disabled,
 		"A pristine factory shape can re-edit params")
+	assert_true(tb._btn_edit_params.visible, "and the button shows beside New Shape")
 
 func test_edit_params_disabled_after_geometry_edit():
 	var tb := _make_toolbar()
@@ -173,11 +175,12 @@ func test_panel_toggle_emits_overlay_toggled():
 	var tb := _make_toolbar()
 	var received: Array = []
 	tb.overlay_toggled.connect(func(p): received.append(p))
-	tb._btn_overlay.button_pressed = true
+	tb._btn_menu.get_popup().id_pressed.emit(PBToolbar.MenuId.OVERLAY)
 	assert_eq(received.size(), 1)
-	assert_true(received[0], "Panel toggle emits the pinned state")
+	assert_true(received[0], "The menu's Overlay Panel item emits the pinned state")
 
 func test_set_overlay_pinned_syncs_button():
 	var tb := _make_toolbar()
 	tb.set_overlay_pinned(true)
-	assert_true(tb._btn_overlay.button_pressed, "Toolbar reflects the overlay pin state")
+	var m: PopupMenu = tb._btn_menu.get_popup()
+	assert_true(m.is_item_checked(m.get_item_index(PBToolbar.MenuId.OVERLAY)), "Toolbar reflects the overlay pin state")

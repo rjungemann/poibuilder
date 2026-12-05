@@ -44,8 +44,8 @@ Nightly builds (auto-built from master, marked pre-release) live under the
 ## After enabling — is it working?
 
 1. **Project → Project Settings → Plugins** → **PoiBuilder** must show a check.
-2. Open a 3D scene. PoiBuilder's toolbar rows appear under the engine's 3D toolbar.
-3. The [[btn:docs]] button at the right end of that toolbar opens the manual —
+2. Open a 3D scene. PoiBuilder's toolbar row appears under the engine's 3D toolbar.
+3. The PoiBuilder menu (the logo at the left of that row) → [[btn:docs::Documentation]] opens the manual —
    offline from the copy bundled inside the plugin (release zip installs), or
    these online pages when no local copy exists.
 
@@ -65,7 +65,7 @@ If the toolbar row never appears: the plugin is disabled, or the scene is not
    the bottom-right; on a fresh project it imports the addon's icons and
    shaders).
 3. **Project → Project Settings → Plugins** → enable **PoiBuilder**.
-4. Open a 3D scene. The toolbar rows appear; the [[btn:docs]] button opens this
+4. Open a 3D scene. The toolbar row appears; the PoiBuilder menu's [[btn:docs::Documentation]] opens this
    manual offline from `addons/poibuilder/docs-site/`.
 
 > [tip] On a fresh import you may see console messages like
@@ -92,13 +92,13 @@ is the bleeding edge — nightly-quality, untested between commits.
 
 ## What appears
 
-- Persistent toolbar rows under the 3D toolbar (four rows; the extended
-  Rows 3 & 4 ship visible and can be folded with the **Extended Tools**
-  toggle). They never hide. Buttons disable outside a PoiBuilder context —
-  the [[btn:export]] and [[btn:docs]] buttons are always available.
-- A floating overlay in the viewport (selection readout, params modal). Pin it with [[btn:panel::Panel]]; recover it with [[btn:recover::Reset Panel]] if it leaves the screen.
+- A persistent toolbar row under the 3D toolbar. It never hides; buttons
+  disable outside a PoiBuilder context, and the PoiBuilder menu (the logo,
+  with [[btn:export::Export…]] and [[btn:docs::Documentation]]) is always
+  available. See [Interface](interface.html#toolbar).
+- A floating overlay in the viewport (selection readout, params modal). Pin it with the PoiBuilder menu's [[btn:panel::Overlay Panel]]; recover it with [[btn:recover::Reset Panel Position]] if it leaves the screen.
 - A **Material & UV** dock, below the Inspector in a fresh layout (movable, floatable, or in the bottom panel — see [Interface](interface.html#docks)).
-- A **UV Editor** bottom panel, opened from the toolbar [[btn:uv::UV]] button.
+- A **UV Editor** bottom panel, opened from the PoiBuilder menu's [[btn:uv::UV Editor]] (or the UV button in Texture mode).
 - An **Export** dialog.
 
 The overlay title reads `PoiBuilder vX.Y.Z`. If the version does not match the docs you are reading, you are on a different build.

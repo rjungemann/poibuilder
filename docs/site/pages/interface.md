@@ -4,51 +4,29 @@ lead: A toolbar that never hides, a floating overlay, a material dock, a UV bott
 ---
 
 :::shot toolbar.png
-Every operation is one click on the persistent row under the 3D toolbar.
+Every operation for the current mode is one click on the persistent row under the 3D toolbar.
 :::
 
-## Toolbar rows
+## Toolbar
 
-The bar is a sibling *below* Godot's 3D toolbar. It stays visible with nothing selected; context buttons disable instead of vanishing.
+The bar is one row *below* Godot's 3D toolbar. It stays visible with nothing selected; context buttons disable instead of vanishing, and it wraps onto a second line only when the viewport is narrow. Left to right:
 
-**Row 1** — tools and mesh ops, plus the Env menu.
-
-| Group | Buttons | Notes |
+| Group | Controls | Notes |
 |---|---|---|
-| Tools | [[btn:move]], [[btn:rotate]], [[btn:scale]] | The plugin's own tool. While editing, Godot's Q/V buttons are disabled. Shortcuts [[kbd:W]] [[kbd:E]] [[kbd:R]] still work. |
-| Ops | [[btn:extrude]], [[btn:inset]], [[btn:bevel]], [[btn:bridge]], [[btn:connect]], [[btn:collapse]], [[btn:fill_hole]], [[btn:knife]], [[btn:loopcut]], [[btn:merge]], [[btn:subdivide]], [[btn:weld]], [[btn:detach]], [[btn:delete]] | Grey = wrong selection. Tooltip says what it needs. |
-| Env | [[btn:env::Dawn / Day / Dusk / Night]] | Relights the edited scene. |
+| PoiBuilder menu | the logo | [[btn:materials::PoiBuilder Dock]], [[btn:uv::UV Editor]], [[btn:panel::Overlay Panel]] (pins the overlay so it does not auto-hide), [[btn:recover::Reset Panel Position]], [[btn:settings::Display Settings]] (grid, wireframe, selection and hover opacity, Time of Day), [[btn:env::Time of Day]] (Dawn / Day / Dusk / Night relights the edited scene), [[btn:export::Export…]] (PBM default, or GLB: modern bake, then retro baked map), [[btn:docs::Documentation]]. Its first line is the version. |
+| Selection modes | [[btn:object]] / [[btn:vertex]] / [[btn:edge]] / [[btn:face]] / [[btn:texture]] | Vertex [[kbd:H]], Edge [[kbd:J]], Face [[kbd:K]], Texture [[kbd:6]]. Object is the toolbar button (unbound by default). |
+| Space | [[btn:space]] | Cycles Element / Object / World ([[kbd:X]]); the tooltip names the current one. |
+| Shapes | [[btn:new_shape]], [[btn:edit_params]] | New Shape lists every primitive (including [[btn:ngon::Ngon]]), then [[btn:trim_walls]]. Edit Params shows only while the selected mesh is a pristine, unedited factory shape. |
+| Operations | the current mode's | Face: [[btn:extrude]], [[btn:inset]], [[btn:bevel]], [[btn:merge]], [[btn:subdivide]], [[btn:detach]], [[btn:delete]], and under ⋮ [[btn:connect]], [[btn:collapse]], [[btn:fill_hole]], [[btn:knife]]. Edge: [[btn:extrude]] (fins), [[btn:bevel]], [[btn:bridge]], [[btn:loopcut]], [[btn:connect]], [[btn:collapse]], [[btn:fill_hole]], [[btn:knife]]. Vertex: [[btn:weld]], [[btn:connect]], [[btn:collapse]], [[btn:fill_hole]], [[btn:knife]]. Object: [[btn:merge_objects]], [[btn:mirror]], [[btn:center_pivot]], [[btn:freeze_transform::Freeze Xform]], [[btn:smooth_auto::Auto Smooth]], the CSG menu ([[btn:csg_union]], [[btn:csg_subtract]], [[btn:csg_intersect]]), [[btn:poibuilderize]], and the Shading menu ([[btn:obj_lit::Lit]], [[btn:obj_shadow::Cast Shadows]]). Texture: [[btn:uv::UV]]. Grey = wrong selection; the tooltip says what it needs. |
+| Select | the Select menu | [[btn:select_all::All]], [[btn:invert_selection::Invert]], [[btn:grow_selection::Grow]], [[btn:shrink_selection::Shrink]], [[btn:select_coplanar::Coplanar]], [[btn:select_similar::Similar]], [[btn:select_boundary::Boundary]], [[btn:face_loop::Loop]], [[btn:face_ring::Ring]]. Invert [[kbd:Ctrl]]+[[kbd:I]], Grow [[kbd:Alt]]+[[kbd:G]], Shrink [[kbd:Shift]]+[[kbd:Alt]]+[[kbd:G]], Coplanar [[kbd:Alt]]+[[kbd:C]], Loop [[kbd:Alt]]+[[kbd:L]], Ring [[kbd:Alt]]+[[kbd:R]]. |
+| Snap | [[btn:grid]] and the step readout | Opens **Grid Settings** under it: snap, draw on grid, show grid, unit, subdivisions, rotate step, elevation, and element snapping ([[btn:vertex_snap::Vertex Snap]], [[btn:proportional::Soft Selection]] and its radius). See [Grid](grid.html). |
+
+Move, Rotate and Scale are Godot's own buttons in the row above ([[kbd:W]] [[kbd:E]] [[kbd:R]]): PoiBuilder follows them while editing, and disables Godot's Q/V buttons then.
 
 Scale tooltip, verbatim: axis handles scale freely; the **center square** scales all axes together (Shift + center on faces insets).
 
-**Row 2** — modes, space, shapes, docks, export.
+Shading for every selected object (PBMesh, MeshInstance3D, CSG) uses mixed-checkbox semantics: all on = checked, all off / mixed = unchecked, and checking synchronizes the whole selection. Rebindable as *Object: Toggle Lit / Cast Shadows*.
 
-| Control | What it does |
-|---|---|
-| [[btn:object]] / [[btn:vertex]] / [[btn:edge]] / [[btn:face]] / [[btn:texture]] | Selection mode. Vertex [[kbd:H]], Edge [[kbd:J]], Face [[kbd:K]], Texture [[kbd:6]]. Object is the toolbar button (unbound by default). |
-| [[btn:space]] | Cycles Element / Object / World ([[kbd:X]]). |
-| [[btn:new_shape]] | Always enabled. Pick a primitive, then drag. |
-| [[btn:ngon]] | Draw a polygon, extrude it. |
-| [[btn:edit_params]] | Live only while the selected mesh is a pristine, unedited factory shape. |
-| [[btn:materials::Material]] | Focuses the Material & UV dock. |
-| [[btn:uv::UV]] | Opens the 2D UV editor bottom panel. |
-| [[btn:panel::Panel]] | Pins the overlay so it does not auto-hide. |
-| [[btn:recover::Reset]] | Docks the overlay back to the bottom-left. |
-| [[btn:settings]] | Opens **Display Settings** under it: grid, wireframe, selection and hover opacity, Time of Day. |
-| [[btn:export]] | Dialog: PBM (default) or GLB — modern bake (lightmap-ready, first) / retro baked map (vertex-lit). |
-| [[btn:docs]] | Opens this site (bundled `docs-site/index.html`). |
-
-**Rows 3 & 4** (extended tools) — grid & snapping settings, selection suite, auto-smooth, object state, snapping toggles, object tools, CSG booleans, Trim Walls. They ship **visible**; fold them with the [[btn:split_rows::Extended Tools]] toggle — the state is remembered across sessions.
-
-| Group | Controls | What it does |
-|---|---|---|
-| Grid & snapping | Grid, snap-step readout | Grid settings moved here when row 3 exists — it has the room for the readout. |
-| Selection | [[btn:select_all::All]], [[btn:invert_selection::Invert]], [[btn:grow_selection::Grow]], [[btn:shrink_selection::Shrink]], [[btn:select_coplanar::Coplanar]], [[btn:select_similar::Similar]], [[btn:select_boundary::Boundary]], [[btn:face_loop::Loop]], [[btn:face_ring::Ring]] | Advanced selection suite. Invert [[kbd:Ctrl]]+[[kbd:I]], Grow [[kbd:Alt]]+[[kbd:G]], Shrink [[kbd:Shift]]+[[kbd:Alt]]+[[kbd:G]], Coplanar [[kbd:Alt]]+[[kbd:C]], Loop [[kbd:Alt]]+[[kbd:L]], Ring [[kbd:Alt]]+[[kbd:R]]. |
-| Object state | [[btn:obj_lit::Lit]], [[btn:obj_shadow::Cast Shadows]] | Shading and shadow casting for every selected object (PBMesh, MeshInstance3D, CSG). Mixed-checkbox semantics: all on = checked, all off / mixed = unchecked, and checking synchronizes the whole selection. Rebindable as *Object: Toggle Lit / Cast Shadows*. |
-| Objects | [[btn:merge_objects]], [[btn:mirror]], [[btn:center_pivot]], [[btn:freeze_transform::Freeze Xform]], [[btn:poibuilderize]] | Combine meshes, mirror across X, recenter pivot to bounds, bake transform into vertices, convert MeshInstance3D/CSG to PBMesh. |
-| CSG | [[btn:csg_union]], [[btn:csg_subtract]], [[btn:csg_intersect]] | Real-time CSG booleans with full undo. Select target first, cutter last. |
-| Smoothing | [[btn:smooth_auto::Auto Smooth]] | Recalculate smoothing groups by dihedral angle (45° threshold). |
-| Snapping & Tools | [[btn:vertex_snap::V-Snap]], [[btn:proportional::Soft]] (proportional) + radius spinner, [[btn:trim_walls]] | Snapping to vertices, proportional editing with smooth falloff, and interactive wall-clicking trim. |
 ## Overlay
 
 A compact floating panel in the viewport.
@@ -61,7 +39,7 @@ A compact floating panel in the viewport.
   [emitters](materials.html#particle-emitters)
   (count, size, speed, spread, blending, flipbook). It works from object
   mode too; the emitter session stays open even while no mesh is selected.
-- Drag it by the header. Pin with [[btn:panel::Panel]]. Recover with [[btn:recover::Reset Panel]].
+- Drag it by the header. Pin it with the PoiBuilder menu's [[btn:panel::Overlay Panel]]; recover it with [[btn:recover::Reset Panel Position]].
 
 Grid Settings and Display Settings are not in the overlay: each opens under its toolbar button and closes when you click away. The creation hint is in the banner at the top of the viewport. So the overlay only ever shows what belongs to the selected mesh.
 

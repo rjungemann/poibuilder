@@ -18,6 +18,12 @@ signal grid_setting_changed(key: StringName, value: float)
 ## Reset restores all grid defaults.
 signal grid_reset_pressed
 
+## Element snapping (moved here from the toolbar's fourth row): vertex snap,
+## soft selection and its radius.
+signal vertex_snap_toggled(pressed: bool)
+signal proportional_toggled(pressed: bool)
+signal proportional_radius_changed(radius: float)
+
 ## Setting key -> its control (CheckBox or SpinBox).
 var controls: Dictionary = {}
 var _step_label: Label
@@ -75,6 +81,42 @@ func _build() -> void:
 	var elev_spin := _add_spin(rows, &"elevation", "GridElevation", "Elevation", -1000.0, 1000.0, 0.2, "m",
 		"Grid elevation (drawing plane height when elevating the grid — the arrows or [ / ] step it by one snap step, \\ resets)")
 	elev_spin.value_changed.connect(func(v: float): grid_setting_changed.emit(&"elevation", v))
+
+	# Element snapping
+	var snap_title := Label.new()
+	snap_title.text = "Element snapping"
+	snap_title.add_theme_color_override("font_color", Color(1, 1, 1, 0.7))
+	box.add_child(HSeparator.new())
+	box.add_child(snap_title)
+	var snap_toggles := HFlowContainer.new()
+	snap_toggles.name = "SnapToggles"
+	snap_toggles.add_theme_constant_override("h_separation", 12)
+	box.add_child(snap_toggles)
+	var v_snap := CheckBox.new()
+	v_snap.name = "VertexSnapToggle"
+	v_snap.text = "Vertex Snap"
+	v_snap.tooltip_text = "Snap dragged elements to the nearest mesh vertex (or hold V)"
+	v_snap.focus_mode = Control.FOCUS_NONE
+	v_snap.toggled.connect(func(on: bool): vertex_snap_toggled.emit(on))
+	snap_toggles.add_child(v_snap)
+	controls[&"vertex_snap"] = v_snap
+	var soft := CheckBox.new()
+	soft.name = "ProportionalToggle"
+	soft.text = "Soft Selection"
+	soft.tooltip_text = "Proportional editing: move nearby unselected vertices with a smooth falloff"
+	soft.focus_mode = Control.FOCUS_NONE
+	soft.toggled.connect(func(on: bool): proportional_toggled.emit(on))
+	snap_toggles.add_child(soft)
+	controls[&"proportional"] = soft
+	var snap_rows := GridContainer.new()
+	snap_rows.name = "SnapRows"
+	snap_rows.columns = 2
+	snap_rows.add_theme_constant_override("h_separation", 8)
+	box.add_child(snap_rows)
+	var radius := _add_spin(snap_rows, &"proportional_radius", "PropRadius", "Soft radius", 0.1, 50.0, 0.1, "m",
+		"Proportional influence radius")
+	radius.value = 2.0
+	radius.value_changed.connect(func(v: float): proportional_radius_changed.emit(v))
 
 	# Readout + reset row
 	var footer := HBoxContainer.new()
@@ -138,3 +180,9 @@ func sync_grid(g: PBGrid) -> void:
 	elev_spin.step = g.step()
 	elev_spin.set_value_no_signal(g.origin.y)
 	_step_label.text = "step %sm" % str(snappedf(g.step(), 0.0001))
+
+## Mirrors vertex snapping and soft selection WITHOUT emitting.
+func sync_snapping(v_snap: bool, prop: bool, radius: float) -> void:
+	controls[&"vertex_snap"].set_pressed_no_signal(v_snap)
+	controls[&"proportional"].set_pressed_no_signal(prop)
+	controls[&"proportional_radius"].set_value_no_signal(radius)

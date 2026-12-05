@@ -26,7 +26,17 @@ func test_new_shape_menu_lists_all_factory_shapes():
 	var tb := _make_toolbar()
 	var popup: PopupMenu = tb.new_shape_button().get_popup()
 	var ids := PBShapeFactory.get_shape_ids()
-	assert_eq(popup.item_count, ids.size(), "One menu item per factory shape")
+	for i in ids.size():
+		assert_eq(popup.get_item_id(i), i, "One menu item per factory shape, in order")
+	assert_true(popup.is_item_separator(ids.size()), "then a separator")
+	assert_eq(popup.get_item_id(ids.size() + 1), PBToolbar.TRIM_WALLS_ID, "then Trim Walls")
+
+func test_trim_walls_item_requests_the_tool():
+	var tb := _make_toolbar()
+	var got: Array = []
+	tb.trim_walls_requested.connect(func(): got.append(true))
+	tb.new_shape_button().get_popup().id_pressed.emit(PBToolbar.TRIM_WALLS_ID)
+	assert_eq(got, [true], "Trim Walls joined the New Shape menu")
 
 func test_picking_menu_item_emits_shape_requested():
 	var tb := _make_toolbar()
@@ -35,7 +45,7 @@ func test_picking_menu_item_emits_shape_requested():
 	var popup: PopupMenu = tb.new_shape_button().get_popup()
 
 	popup.id_pressed.emit(0)
-	popup.id_pressed.emit(popup.item_count - 1)
+	popup.id_pressed.emit(PBShapeFactory.get_shape_ids().size() - 1)
 	assert_eq(received.size(), 2, "Menu picks emit shape_requested")
 	assert_eq(received[0], PBShapeFactory.get_shape_ids()[0])
 	assert_eq(received[1], PBShapeFactory.get_shape_ids()[PBShapeFactory.get_shape_ids().size() - 1])

@@ -28,13 +28,6 @@ func run(dr: ShowcaseDirector) -> void:
 	bench = ShowcaseUtil.floor_slab(root, 28.0, ShowcaseUtil.mat(root, "ink"))
 	await d.grid_show(false)
 	await d.frames(12)
-	# Row 3/4 hold CSG, Poibuilderize, Trim Walls, V-Snap. They ship VISIBLE
-	# and pre-pressed since v0.9.164, so a blind toggle click now FOLDS them
-	# and every row-3/4 button click below silently hits the viewport —
-	# only toggle when the rows are actually hidden.
-	await d.off(func():
-		if not d.plugin.toolbar._extended_visible:
-			await d.click_button("split", 10))
 	if d.only.is_empty() or d.only.has("more/uv"):
 		await d.shot("more/uv", _uv)
 	if d.only.is_empty() or d.only.has("more/bevel"):

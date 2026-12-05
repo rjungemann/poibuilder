@@ -25,11 +25,11 @@ It comes back. CSG undo restores the cutter node. If it renders but does not pic
 
 ## The overlay disappeared
 
-[[btn:panel::Panel]] toggle pins it. [[btn:recover::Reset Panel]] docks it to the bottom-left. It auto-hides when nothing is selected and it is not pinned.
+The PoiBuilder menu's [[btn:panel::Overlay Panel]] pins it; [[btn:recover::Reset Panel Position]] docks it to the bottom-left. It auto-hides when nothing is selected and it is not pinned.
 
 ## Where is the Material & UV dock? / My Inspector moved to a second column
 
-The dock is a normal Godot dock: below the Inspector in a fresh layout, and wherever you last dragged, floated or bottom-paneled it after that. Toolbar [[btn:materials::Material]] brings it to the front. It can be as narrow as about 200 px, and Ctrl+wheel over the palette shrinks the cards.
+The dock is a normal Godot dock: below the Inspector in a fresh layout, and wherever you last dragged, floated or bottom-paneled it after that. The PoiBuilder menu's [[btn:materials::PoiBuilder Dock]] brings it to the front. It can be as narrow as about 200 px, and Ctrl+wheel over the palette shrinks the cards.
 
 Versions before v0.9.187 moved the Inspector, Node and Groups docks into a second right-hand column on every load. Current versions never move your docks, but a layout the old version already changed stays as Godot saved it. Drag the Inspector back where you want it, once.
 
@@ -59,7 +59,7 @@ using the demo engine's loader as a reference. Details on [Export & retro](expor
 That is expected — the editable scene is the *authoring* format, not the
 shipping one. It renders the live splat shader, live decal layers and every
 realtime light, which measured ~4× the retro bake's frame cost on the
-[benchmark baseline](performance.html). Run [[btn:export]] and play the
+[benchmark baseline](performance.html). Run [[btn:export::Export…]] (PoiBuilder menu) and play the
 baked result instead: a **modern GLB** for the modern pipeline (paint baked
 into textures, your own lights/LightmapGI on top) or **PBM** for retro
 targets. Keep the PoiBuilder scene for building, testing and iterating;

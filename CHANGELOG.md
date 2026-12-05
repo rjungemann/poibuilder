@@ -3,6 +3,61 @@
 Historical record of development phases, sign-off rounds, and version notes (v0.7.0 through v0.9.105).
 Active project instructions and conventions live in [CLAUDE.md](CLAUDE.md).
 
+## v0.9.192+sketchy.4 — the one-row toolbar
+Round 2 of the compact-UI plan (reviewed as mockups; the user chose every
+recommended option). The toolbar was four rows of 62 controls under the 3D
+toolbar, most of them greyed out at any moment.
+- **One row** (`_row`, an HFlowContainer that wraps only when the viewport is
+  narrow), at most 19 controls: PoiBuilder menu | modes | space | New Shape,
+  Edit Params | the mode's operations | Select | Snap. At 175 % in a 1929 px
+  viewport the widest mode ends 1287 px in, one row, 54 px tall.
+- **PoiBuilder menu** (the logo): PoiBuilder Dock, UV Editor, Overlay Panel
+  (check), Reset Panel Position, Display Settings… (the popover opens under the
+  menu), Time of Day (submenu, radio-checked), Export…, Documentation. Its first
+  line is the version (with the logo's tooltip, where a human reads the build).
+- **Operations by mode** (`MODE_OPS`), following when each op is enabled so
+  nothing that works in a mode leaves it: Object 8 (Merge Objects, Mirror,
+  Center Pivot, Freeze, Auto Smooth, CSG menu, Poibuilderize, Shading menu),
+  Vertex 5, Edge 8, Face 7 plus ⋮ (Connect, Collapse, Fill Hole, Knife),
+  Texture the UV button. More than `MAX_VISIBLE_OPS` overflow into ⋮. Every op
+  keeps its Button in `_op_buttons` (hidden when its mode or menu does not show
+  it); the ⋮, Select and CSG menus mirror those buttons' `disabled` state when
+  they open, so the enable logic is unchanged.
+- **Select menu** (the nine selection tools), **CSG menu**, **Shading menu**
+  (Lit / Cast Shadows check items, tri-state as before via
+  `sync_object_state`).
+- **New Shape menu** lists every factory shape (Ngon was already one), then
+  Trim Walls; the N-Gon and Trim Walls buttons are gone. **Edit Params** shows
+  only while the selected mesh is a pristine factory shape.
+- **Space** is icon only; its tooltip names the current space.
+- **Snap**: the grid button carries the step readout; Grid Settings gains
+  Element snapping (Vertex Snap, Soft Selection, Soft radius), moved from the
+  old fourth row, and the toolbar re-emits their signals.
+- **Removed**: PoiBuilder's own Move/Rotate/Scale (the tool bridge already
+  drives PoiBuilder's tool from Godot's buttons and W/E/R), the Extended Tools
+  toggle and rows 2-4 (`two_rows`, `set_rows_mode`, `split_rows_toggled`, the
+  `poibuilder/toolbar/*` settings), and the standalone Panel, Reset Panel,
+  Material, Settings, Env, Export, Docs and N-Gon buttons.
+- **Showcase**: menu-moved and other-mode controls are triggered directly by
+  `click_button` and flagged with `fallback()` (scripted menu-item clicks are
+  not written yet; `build.sh --lint` lists them); `env_preset` applies the
+  preset directly for the same reason. Not re-rendered.
+- **Docs**: the Interface page's toolbar section is one table; every page that
+  named a row or a moved button says where it is now; build.py's toolbar
+  locator catalog and groups follow the new layout (the site builds with no
+  unknown buttons).
+
+Tests: test_pb_editor.gd's toolbar tests rewritten (one row led by the menu,
+the removed controls gone, ≤ 19 controls; menu items emit their actions and
+the Time of Day check; operations per mode including the ⋮ overflow; menus
+mirror their buttons and emit their ops; Shading mirrors and toggles; snapping
+lives in Grid Settings; space tooltip); the tool-button test is gone (the tool
+bridge suite covers W/E/R). test_pb_toolbar_shape_menu.gd: shape items then
+Trim Walls. test_pb_overlay_operations.gd: the overlay pin through the menu,
+Edit Params hidden unless it applies. GUI harness: Export and Time of Day
+through the menu, a one-row check instead of the split-rows toggle. Checked in
+a windowed editor at 175 % in every mode, with each menu opened.
+
 ## v0.9.192+sketchy.3 — the overlay split: settings popovers, the creation hint in the banner
 Report: "the modal combines instead of showing more than one split modal" —
 with a shape armed, a mesh selected and Grid Settings open, the overlay

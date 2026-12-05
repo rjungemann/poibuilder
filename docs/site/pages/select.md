@@ -46,7 +46,7 @@ Details worth knowing:
 Texture mode: the gizmo slides the brick texture across the selected wall faces.
 :::
 
-## Advanced suite (row 3)
+## Advanced suite (the Select menu)
 
 :::op grow_selection
 Expands the active selection outward by one ring of adjacent elements.

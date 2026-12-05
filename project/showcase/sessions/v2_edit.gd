@@ -45,10 +45,6 @@ func run(dr: ShowcaseDirector) -> void:
 	d.plugin.material_dock.set_thumbnail_size(64)
 	if d.plugin.mode_banner != null:
 		d.plugin.mode_banner.modulate.a = 0.0
-	# Rows 3/4 (Trim Walls, CSG, V-Snap...) ship visible; only unfold if folded.
-	await d.off(func():
-		if not d.plugin.toolbar._extended_visible:
-			await d.click_button("split", 10))
 	_build_stations()
 	# Video readability: a stronger selection / hover fill than the editor's
 	# defaults, so a selected face reads at README size (restored at the end).

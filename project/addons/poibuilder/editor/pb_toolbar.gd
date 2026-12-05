@@ -1,22 +1,33 @@
 ## PBToolbar — PoiBuilder's persistent toolbar row.
 ##
-## Lives as its own full-width row directly BELOW the 3D scene toolbar (not
-## inside it) and stays visible at all times. When no PBMesh is selected the
-## context buttons are disabled but the row remains.
+## One row directly BELOW the 3D scene toolbar (not inside it), visible at all
+## times; it wraps onto a second line only when the viewport is too narrow.
+## Until v0.9.192+sketchy.4 it was four rows of 62 controls, most of them
+## greyed out at any moment.
 ##
-## Groups (icon-driven; simple SVG glyphs, see icons/):
-## - Tool (Move/Rotate/Scale): the plugin's OWN transform tool. While editing
-##   we never follow the editor's Q/V universal/select tool state.
-## - Mode (Object/Vertex/Edge/Face): element selection mode. OBJECT is a real
-##   mode: whole-object transforms happen only there; clicking between
+## Groups, left to right (icon-driven; simple SVG glyphs, see icons/):
+## - PoiBuilder menu (the logo): the dock, the UV editor, the overlay panel and
+##   its reset, Display Settings, Time of Day, Export, Documentation. Its first
+##   line is the version.
+## - Mode (Object/Vertex/Edge/Face/Texture): element selection mode. OBJECT is
+##   a real mode: whole-object transforms happen only there; clicking between
 ##   objects in an element mode auto-picks the element under the cursor.
-## - Space button: cycles the gizmo orientation space (same as X).
-## - Operations: mesh ops acting on the current selection, enabled per
-##   selection context (greyed out otherwise). The overlay panel does NOT
-##   carry op buttons.
-## - Shape actions: New Shape menu (always enabled), Edit Params (enabled
-##   while the selected mesh is a pristine, unedited factory shape).
-## - Panel toggle: pins the overlay panel on/off (it otherwise auto-hides).
+## - Space: cycles the gizmo orientation space (same as X); icon only, the
+##   tooltip names the current space.
+## - New Shape menu (every factory shape, then Trim Walls; always enabled) and
+##   Edit Params, shown while the selected mesh is a pristine factory shape.
+## - Operations for the current mode (MODE_OPS), enabled per selection
+##   context: up to MAX_VISIBLE_OPS buttons, the rest under a ⋮ menu. Object
+##   mode adds the CSG and Shading (Lit / Cast Shadows) menus. ProBuilder's
+##   toolbar works the same way.
+## - Select menu: the nine selection tools.
+## - Snap: the grid step readout; opens Grid Settings (PBGridPopup), which also
+##   holds vertex snapping and soft selection.
+##
+## Move/Rotate/Scale are the engine's own buttons in the row above: the tool
+## bridge (PBToolBridge) keeps PoiBuilder's tool in step with them and W/E/R.
+## Every operation keeps its Button in _op_buttons, also the ones that only
+## appear in a menu (hidden): their `disabled` state is what the menus show.
 @tool
 class_name PBToolbar
 extends VBoxContainer
@@ -27,90 +38,90 @@ extends VBoxContainer
 ## Emitted when the user clicks a mode button.
 signal mode_button_pressed(mode: PBEditor.SelectMode)
 
-## Emitted when the user clicks a tool button.
-signal tool_button_pressed(tool: PBEditor.ToolMode)
-
 ## Emitted when the user picks a shape from the New Shape menu. Works with
 ## NOTHING selected — shape creation is the toolbar's always-on entry point.
 signal shape_requested(shape_id: StringName)
 
-## Emitted when the user clicks a mesh operation button. The plugin performs
-## the op — selection reading and undo live there.
+## Emitted when the user clicks a mesh operation (button or menu item). The
+## plugin performs the op — selection reading and undo live there.
 signal operation_requested(op_name: String)
 
 ## Emitted when the user asks to re-edit the selected mesh's shape params.
 signal edit_params_requested
 signal trim_walls_requested
 
-## Emitted when the user toggles the overlay panel pin.
+## Emitted when the user toggles the overlay panel pin (PoiBuilder menu).
 signal overlay_toggled(pinned: bool)
 
-## Emitted when the user clicks the explicit Reset Panel button on the toolbar.
+## Emitted when the user picks Reset Panel Position (PoiBuilder menu).
 signal reset_panel_requested
 
-## Grid settings moved out of the toolbar into the overlay panel (opened by
-## this button); the toolbar keeps only a lightweight grid-status readout
-## that mirrors PBGrid.
+## Grid Settings opened or closed (the grid draws while it is open).
 signal grid_panel_toggled(open: bool)
 
-## Emitted when the user clicks the Material & UV dock button to focus it.
-
-## Emitted when the user toggles the Display Settings section in the overlay.
+## Display Settings opened or closed (PoiBuilder menu).
 signal settings_panel_toggled(open: bool)
+## The PoiBuilder dock and the UV editor (PoiBuilder menu; UV also in Texture mode).
 signal materials_dock_requested
-## Emitted when the user clicks the UV Editor button to focus the 2D UV panel.
 signal uv_editor_requested
 
-## Emitted when the user clicks "Export..." to open the map export dialog.
+## Export… and Documentation (PoiBuilder menu).
 signal export_requested
-## Emitted when the user clicks Docs to open the bundled HTML site.
 signal docs_requested
-## Emitted when the user selects a Time of Day environment preset from the toolbar.
+## A Time of Day preset was picked (PoiBuilder menu).
 signal env_preset_requested(preset_name: String)
 
-## Emitted when the user toggles the split-rows layout button.
-signal split_rows_toggled(two_rows: bool)
-
-## Emitted when the user toggles the Lit / Cast Shadows object-state buttons
-## (row 3). They apply to the whole current scene selection.
+## Lit / Cast Shadows picked in the Shading menu (Object mode). They apply to
+## the whole current scene selection.
 signal object_lit_toggled(pressed: bool)
 signal object_shadow_toggled(pressed: bool)
 
-# ==============================================================================
-# Internal UI & Layout
-# ==============================================================================
-
-enum RowsMode {
-	AUTO = 0,
-	SINGLE = 1,
-	TWO_ROWS = 2,
-}
-
-## Window width breakpoint in pixels for auto-detection: below this width, 2 rows are used.
-const AUTO_SPLIT_THRESHOLD := 1050.0
-
-var rows_mode: RowsMode = RowsMode.TWO_ROWS
-var _row1: HBoxContainer
-var _row2: HBoxContainer
-var _row3: HBoxContainer
-var _row4: HBoxContainer
-var _two_rows: bool = true
-## Rows 3 & 4 (Extended Tools) ship VISIBLE: a fresh import must show the
-## whole toolset (the user can still fold them with the Split Rows toggle,
-## which persists via poibuilder/toolbar/two_rows).
-var _extended_visible: bool = true
-var _btn_split_rows: Button
-var _btn_vertex_snap: Button
-var _btn_proportional: Button
-var _spin_prop_radius: SpinBox
-
+## Vertex snapping and soft selection (Grid Settings).
 signal vertex_snap_toggled(pressed: bool)
 signal proportional_toggled(pressed: bool)
 signal proportional_radius_changed(radius: float)
-var _logo: Button
-var _btn_move: Button
-var _btn_rotate: Button
-var _btn_scale: Button
+
+# ==============================================================================
+# Layout
+# ==============================================================================
+
+## The operations each selection mode shows, in order. With more than
+## MAX_VISIBLE_OPS, the first MAX_VISIBLE_OPS - 1 are buttons and the rest go
+## under the ⋮ menu. "csg", "shading" and "uv_editor" are the Object mode menus
+## and the UV editor button. The sets follow when each op is enabled
+## (_on_selection_info_changed), so nothing that works in a mode leaves it.
+const MODE_OPS := {
+	PBEditor.SelectMode.OBJECT: ["merge_objects", "mirror_object", "center_pivot", "freeze_transform",
+		"smooth_auto", "csg", "poibuilderize", "shading"],
+	PBEditor.SelectMode.VERTEX: ["weld_vertices", "connect_edges", "collapse_elements", "fill_hole", "knife_tool"],
+	PBEditor.SelectMode.EDGE: ["extrude_faces", "bevel_edges", "bridge_edges", "insert_edge_loop",
+		"connect_edges", "collapse_elements", "fill_hole", "knife_tool"],
+	PBEditor.SelectMode.FACE: ["extrude_faces", "inset_faces", "bevel_edges", "merge_faces",
+		"subdivide_faces", "detach_faces", "delete_faces", "connect_edges", "collapse_elements",
+		"fill_hole", "knife_tool"],
+	PBEditor.SelectMode.TEXTURE: ["uv_editor"],
+}
+const MAX_VISIBLE_OPS := 8
+
+## The Select menu: op name and caption; [] is a separator.
+const SELECT_OPS := [
+	["select_all", "Select All"], ["invert_selection", "Invert Selection"],
+	["grow_selection", "Grow"], ["shrink_selection", "Shrink"], [],
+	["select_coplanar", "Coplanar Faces"], ["select_similar", "Faces with the Same Material"],
+	["select_boundary", "Open Boundary Edges"], [],
+	["select_face_loop", "Face Loop"], ["select_face_ring", "Face Ring"],
+]
+const CSG_OPS := [["csg_union", "Union"], ["csg_subtract", "Subtract"], ["csg_intersect", "Intersect"]]
+
+## PoiBuilder menu ids.
+enum MenuId { DOCK, UV, OVERLAY, RESET_PANEL, DISPLAY, EXPORT, DOCS }
+## The New Shape menu's Trim Walls item (shape items use their factory index).
+const TRIM_WALLS_ID := 1000
+
+var _row: HFlowContainer
+var _op_box: HBoxContainer
+var _btn_menu: MenuButton
+var _env_menu: PopupMenu
 var _btn_object: Button
 var _btn_vertex: Button
 var _btn_edge: Button
@@ -118,55 +129,27 @@ var _btn_face: Button
 var _btn_texture: Button
 var _btn_space: Button
 var _btn_new_shape: MenuButton
-var _btn_ngon: Button
 var _btn_edit_params: Button
-var _btn_trim_walls: Button
-var _sep_row4_tools: Control
-var _btn_overlay: Button
-var _btn_recover_overlay: Button
-var _btn_materials: Button
 var _btn_uv_editor: Button
-var _op_buttons: Dictionary = {}
-var _btn_settings: Button
-var _btn_env: MenuButton
-var _btn_export_more: Button
-var _btn_docs: Button
+var _btn_csg: MenuButton
+var _btn_shading: MenuButton
+var _btn_more: MenuButton
+var _btn_select: MenuButton
 var _btn_grid_panel: Button
-var _lbl_grid_state: Label
-var _btn_obj_lit: Button
-var _btn_obj_shadow: Button
-var _sep_row3_state: VSeparator
+## Op name -> its Button (visible in its modes, hidden otherwise).
+var _op_buttons: Dictionary = {}
+## The ops under the ⋮ menu in the current mode.
+var _overflow_ops: Array = []
+var _mode_group: ButtonGroup = ButtonGroup.new()
 
-var _sep_tools: VSeparator
-var _sep_modes: VSeparator
-var _sep_space: VSeparator
-var _sep_grid: VSeparator
-var _sep_ops: VSeparator
-var _sep_shapes: VSeparator
-var _sep_overlay: VSeparator
-var _sep_docks: VSeparator
-var _sep_export: VSeparator
-var _sep_env: VSeparator
-
-## The Grid Settings and Display Settings popovers, opened under their
-## buttons. They used to be sections of the in-viewport overlay.
+## The Grid Settings and Display Settings popovers. They used to be sections
+## of the in-viewport overlay.
 var grid_popup: PBGridPopup
 var display_popup: PBDisplayPopup
 ## Popover -> when it last closed (ms). A click on its own button that closed
 ## it by clicking away must not open it again.
 var _popup_closed_at: Dictionary = {}
-var _sep_row3_obj: VSeparator
-var _sep_row3_csg: VSeparator
-var _sep_row3_smooth: VSeparator
-var _tool_group: ButtonGroup = ButtonGroup.new()
-var _mode_group: ButtonGroup = ButtonGroup.new()
 
-## Whether the toolbar is displayed across 2 rows.
-var two_rows: bool:
-	get:
-		return _two_rows
-	set(val):
-		set_two_rows(val)
 var editor: PBEditor = null:
 	set = set_editor
 
@@ -180,142 +163,78 @@ func _init() -> void:
 	add_theme_constant_override("separation", 2)
 	_build_ui()
 
-func _notification(what: int) -> void:
-	if what == NOTIFICATION_RESIZED:
-		_check_auto_split()
-
 func _build_ui() -> void:
-	_row1 = HBoxContainer.new()
-	_row1.name = "Row1"
-	_row1.size_flags_horizontal = Control.SIZE_EXPAND | Control.SIZE_FILL
-	_row1.add_theme_constant_override("separation", 4)
-	add_child(_row1)
+	_row = HFlowContainer.new()
+	_row.name = "Row"
+	_row.size_flags_horizontal = Control.SIZE_EXPAND | Control.SIZE_FILL
+	_row.add_theme_constant_override("h_separation", 4)
+	_row.add_theme_constant_override("v_separation", 2)
+	add_child(_row)
 
-	_row2 = HBoxContainer.new()
-	_row2.name = "Row2"
-	_row2.size_flags_horizontal = Control.SIZE_EXPAND | Control.SIZE_FILL
-	_row2.add_theme_constant_override("separation", 4)
-	_row2.visible = true
-	add_child(_row2)
+	_build_menu()
+	_row.add_child(_btn_menu)
+	_row.add_child(_make_sep())
 
-	_row3 = HBoxContainer.new()
-	_row3.name = "Row3"
-	_row3.size_flags_horizontal = Control.SIZE_EXPAND | Control.SIZE_FILL
-	_row3.add_theme_constant_override("separation", 4)
-	_row3.visible = true
-	add_child(_row3)
-
-	_row4 = HBoxContainer.new()
-	_row4.name = "Row4"
-	_row4.size_flags_horizontal = Control.SIZE_EXPAND | Control.SIZE_FILL
-	_row4.add_theme_constant_override("separation", 4)
-	_row4.visible = true
-	add_child(_row4)
-
-	# Header: Logo + Split Rows button (placed on the left so it's never cut off).
-	# The logo is a flat button that takes no clicks rather than a bare
-	# TextureRect: a button's padding lines it up with the first button of
-	# every other row (the TextureRect sat flush against the edge, further
-	# left than the rows below it).
-	_logo = Button.new()
-	_logo.name = "Logo"
-	_logo.icon = _load_icon("pb_logo.svg")
-	_logo.flat = true
-	_logo.focus_mode = Control.FOCUS_NONE
-	_logo.button_mask = 0
-	_logo.tooltip_text = "PoiBuilder v%s" % PBEditor.PLUGIN_VERSION
-
-	_btn_split_rows = Button.new()
-	_btn_split_rows.name = "SplitRowsToggle"
-	_btn_split_rows.icon = _load_icon("icon_split_rows.svg")
-	if _btn_split_rows.icon == null:
-		_btn_split_rows.text = "☷"
-	_btn_split_rows.flat = true
-	_btn_split_rows.toggle_mode = true
-	# Pre-pressed to match the shipped-visible rows 3 & 4 (fresh imports).
-	_btn_split_rows.button_pressed = true
-	_btn_split_rows.tooltip_text = "Extended Tools (Row 3): Advanced Selection, Object Tools, CSG Booleans, Smoothing"
-	_btn_split_rows.toggled.connect(_on_split_rows_button_toggled)
-	_btn_split_rows.gui_input.connect(_on_split_rows_button_gui_input)
-
-	# Tools group
-	_sep_tools = _make_sep()
-	_btn_move = _create_tool_button("Move", PBEditor.ToolMode.MOVE, "icon_move.svg")
-	_btn_rotate = _create_tool_button("Rotate", PBEditor.ToolMode.ROTATE, "icon_rotate.svg")
-	_btn_scale = _create_tool_button("Scale", PBEditor.ToolMode.SCALE, "icon_scale.svg")
-	_btn_scale.tooltip_text = "Scale tool (R) — axis handles scale freely; the CENTER square scales all axes together (Shift + center on faces insets)"
-
-	# Selection modes group
-	_sep_modes = _make_sep()
+	# Selection modes
 	_btn_object = _create_mode_button("Object", PBEditor.SelectMode.OBJECT, "icon_object.svg")
 	_btn_vertex = _create_mode_button("Vertex", PBEditor.SelectMode.VERTEX, "icon_vertex.svg")
 	_btn_edge = _create_mode_button("Edge", PBEditor.SelectMode.EDGE, "icon_edge.svg")
 	_btn_face = _create_mode_button("Face", PBEditor.SelectMode.FACE, "icon_face.svg")
 	_btn_texture = _create_mode_button("Texture", PBEditor.SelectMode.TEXTURE, "icon_texture_mode.svg")
 	_btn_texture.tooltip_text = "Texture / Material Mode (6) — transform UVs directly on 3D geometry"
+	for b in [_btn_object, _btn_vertex, _btn_edge, _btn_face, _btn_texture]:
+		_row.add_child(b)
+	_row.add_child(_make_sep())
 
-	# Orientation space
-	_sep_space = _make_sep()
+	# Orientation space: icon only, the tooltip names the current space.
 	_btn_space = Button.new()
 	_btn_space.name = "SpaceButton"
 	_btn_space.icon = _load_icon("icon_space.svg")
-	_btn_space.text = "Element"
+	if _btn_space.icon == null:
+		_btn_space.text = "Space"
 	_btn_space.flat = true
-	_btn_space.tooltip_text = "Gizmo orientation space (X to cycle): Element, Object, World"
 	_btn_space.pressed.connect(_on_space_button_pressed)
+	_row.add_child(_btn_space)
+	_on_space_changed(PBEditor.OrientationSpace.ELEMENT)
+	_row.add_child(_make_sep())
 
-	# Grid settings & readout
-	_sep_grid = _make_sep()
-	_btn_grid_panel = Button.new()
-	_btn_grid_panel.name = "GridPanelToggle"
-	_btn_grid_panel.icon = _load_icon("icon_grid.svg")
-	if _btn_grid_panel.icon == null:
-		_btn_grid_panel.text = "Grid"
-	_btn_grid_panel.toggle_mode = true
-	_btn_grid_panel.flat = true
-	_btn_grid_panel.focus_mode = Control.FOCUS_NONE
-	_btn_grid_panel.tooltip_text = "Grid & snapping settings (unit, subdivisions, elevation, draw-on-grid). Keys: =/- subdivisions, Shift+=/- unit, [/] elevation, \\ reset, Y snap, G draw-on-grid"
-	grid_popup = PBGridPopup.new()
-	add_child(grid_popup)
-	_wire_popup(grid_popup, _btn_grid_panel, grid_panel_toggled)
+	# Shapes: the New Shape menu, then Edit Params when it applies.
+	_btn_new_shape = MenuButton.new()
+	_btn_new_shape.name = "NewShape"
+	_btn_new_shape.icon = _load_icon("icon_new_shape.svg")
+	if _btn_new_shape.icon == null:
+		_btn_new_shape.text = "New Shape"
+	_btn_new_shape.flat = true
+	_btn_new_shape.tooltip_text = "New Shape: Create a new primitive 3D shape (drag base on any surface, set height), an N-Gon, or Trim Walls"
+	var shape_popup: PopupMenu = _btn_new_shape.get_popup()
+	for shape_id in PBShapeFactory.get_shape_ids():
+		shape_popup.add_item(String(shape_id).capitalize(), shape_popup.item_count)
+	shape_popup.add_separator()
+	shape_popup.add_icon_item(_load_icon("icon_trim_walls.svg"), "Trim Walls", TRIM_WALLS_ID)
+	shape_popup.set_item_tooltip(shape_popup.get_item_index(TRIM_WALLS_ID),
+		"Click wall faces to sweep mitred trim along them (teal hover, amber chosen; Enter / double-click applies, Esc cancels)")
+	shape_popup.id_pressed.connect(_on_shape_menu_pressed)
+	_row.add_child(_btn_new_shape)
 
-	_lbl_grid_state = Label.new()
-	_lbl_grid_state.name = "GridState"
-	_lbl_grid_state.text = "0.2m"
-	_lbl_grid_state.tooltip_text = "Current snap step (unit / subdivisions) — elevation shown when nonzero"
-	# A Label ignores the mouse by default, which kept this tooltip from ever showing.
-	_lbl_grid_state.mouse_filter = Control.MOUSE_FILTER_PASS
+	_btn_edit_params = Button.new()
+	_btn_edit_params.name = "EditParams"
+	_btn_edit_params.icon = _load_icon("icon_edit_params.svg")
+	if _btn_edit_params.icon == null:
+		_btn_edit_params.text = "Edit Params"
+	_btn_edit_params.flat = true
+	_btn_edit_params.tooltip_text = "Edit Params: Re-edit creation parameters for the selected shape"
+	_btn_edit_params.disabled = true
+	_btn_edit_params.visible = false
+	_btn_edit_params.pressed.connect(func(): edit_params_requested.emit())
+	_row.add_child(_btn_edit_params)
+	_row.add_child(_make_sep())
 
-
-	_btn_vertex_snap = Button.new()
-	_btn_vertex_snap.name = "VertexSnapToggle"
-	_btn_vertex_snap.text = "V-Snap"
-	_btn_vertex_snap.flat = true
-	_btn_vertex_snap.toggle_mode = true
-	_btn_vertex_snap.focus_mode = Control.FOCUS_NONE
-	_btn_vertex_snap.tooltip_text = "Vertex Snapping: Toggle snapping dragged elements to nearest mesh vertex (or Hold V)"
-	_btn_vertex_snap.toggled.connect(func(on: bool): vertex_snap_toggled.emit(on))
-
-	_btn_proportional = Button.new()
-	_btn_proportional.name = "ProportionalToggle"
-	_btn_proportional.text = "Soft"
-	_btn_proportional.flat = true
-	_btn_proportional.toggle_mode = true
-	_btn_proportional.focus_mode = Control.FOCUS_NONE
-	_btn_proportional.tooltip_text = "Proportional Editing (Soft Selection): Move nearby unselected vertices with smooth falloff"
-	_btn_proportional.toggled.connect(func(on: bool): proportional_toggled.emit(on))
-
-	_spin_prop_radius = SpinBox.new()
-	_spin_prop_radius.name = "PropRadius"
-	_spin_prop_radius.min_value = 0.1
-	_spin_prop_radius.max_value = 50.0
-	_spin_prop_radius.step = 0.1
-	_spin_prop_radius.value = 2.0
-	_spin_prop_radius.prefix = "r:"
-	_spin_prop_radius.tooltip_text = "Proportional Influence Radius (m)"
-	_spin_prop_radius.value_changed.connect(func(val: float): proportional_radius_changed.emit(val))
-	# Operations group
-	_sep_ops = _make_sep()
+	# Operations: every op has a button in _op_box; the mode decides which
+	# show (_apply_mode_ops). The selection and CSG ops only appear in menus.
+	_op_box = HBoxContainer.new()
+	_op_box.name = "Operations"
+	_op_box.add_theme_constant_override("separation", 4)
+	_row.add_child(_op_box)
 	_make_op_button("Extrude", "extrude_faces", "Extrude selected faces/edges along their normal (Shift+Move does this live)", "icon_extrude.svg")
 	_make_op_button("Inset", "inset_faces", "Inset selected faces (Shift+Scale does this live)", "icon_inset.svg")
 	_make_op_button("Bevel", "bevel_edges", "Bevel selected edges or faces (Chamfer or fillet rounding)", "icon_bevel.svg")
@@ -331,8 +250,7 @@ func _build_ui() -> void:
 	_make_op_button("Detach", "detach_faces", "Detach the selected faces into a new PBMesh node", "icon_detach.svg")
 	_make_op_button("Del", "delete_faces", "Delete the selected faces", "icon_delete.svg")
 
-
-	# Row 3 Extended Tools: Advanced Selection, Object Ops, CSG Booleans, Smoothing
+	# Selection tools (the Select menu)
 	_make_op_button("All", "select_all", "Select All elements of current mode", "icon_select_all.svg")
 	_make_op_button("Invert", "invert_selection", "Invert element selection", "icon_invert_selection.svg")
 	_make_op_button("Grow", "grow_selection", "Grow selection by 1 ring", "icon_grow_selection.svg")
@@ -343,7 +261,6 @@ func _build_ui() -> void:
 	_make_op_button("Loop", "select_face_loop", "Select quad strip face loop", "icon_face_loop.svg")
 	_make_op_button("Ring", "select_face_ring", "Select perpendicular quad face ring", "icon_face_ring.svg")
 
-	_sep_row3_obj = _make_sep()
 	_make_op_button("Merge Objs", "merge_objects", "Merge selected PBMesh nodes into one", "icon_merge_objects.svg")
 	_make_op_button("Mirror", "mirror_object", "Mirror object geometry across X", "icon_mirror.svg")
 	_make_op_button("Center Pivot", "center_pivot", "Center pivot to bounding box", "icon_center_pivot.svg")
@@ -351,115 +268,11 @@ func _build_ui() -> void:
 	var p_btn := _make_op_button("Poibuilderize", "poibuilderize", "Convert selected MeshInstance3D or CSG to editable PBMesh", "icon_poibuilderize.svg")
 	_op_buttons["probuilderize"] = p_btn
 
-	_sep_row3_csg = _make_sep()
 	_make_op_button("CSG Union", "csg_union", "Solid union of the selected meshes (select target first, cutter last)", "icon_csg_union.svg")
 	_make_op_button("CSG Subtract", "csg_subtract", "Subtract the LAST-selected mesh from the FIRST-selected mesh", "icon_csg_subtract.svg")
 	_make_op_button("CSG Intersect", "csg_intersect", "Solid intersection of the selected meshes (select target first, cutter last)", "icon_csg_intersect.svg")
 
-	_sep_row3_smooth = _make_sep()
-	_sep_row4_tools = _make_sep()
 	_make_op_button("Auto Smooth", "smooth_auto", "Auto-smooth faces by dihedral angle (45 deg)", "icon_auto_smooth.svg")
-
-	# Object state toggles (row 3): Lit + Cast Shadows for the scene selection.
-	_sep_row3_state = _make_sep()
-	_btn_obj_lit = Button.new()
-	_btn_obj_lit.name = "ObjectLitToggle"
-	_btn_obj_lit.icon = _load_icon("icon_lit.svg")
-	if _btn_obj_lit.icon == null:
-		_btn_obj_lit.text = "Lit"
-	_btn_obj_lit.flat = true
-	_btn_obj_lit.toggle_mode = true
-	_btn_obj_lit.focus_mode = Control.FOCUS_NONE
-	_btn_obj_lit.disabled = true
-	_btn_obj_lit.tooltip_text = "Lit: shading on/off for the selected objects. All lit = checked, all unlit = unchecked, mixed = unchecked (checking synchronizes every selected object)."
-	_btn_obj_lit.toggled.connect(func(on: bool): object_lit_toggled.emit(on))
-
-	_btn_obj_shadow = Button.new()
-	_btn_obj_shadow.name = "ObjectShadowToggle"
-	_btn_obj_shadow.icon = _load_icon("icon_shadow.svg")
-	if _btn_obj_shadow.icon == null:
-		_btn_obj_shadow.text = "Shadow"
-	_btn_obj_shadow.flat = true
-	_btn_obj_shadow.toggle_mode = true
-	_btn_obj_shadow.focus_mode = Control.FOCUS_NONE
-	_btn_obj_shadow.disabled = true
-	_btn_obj_shadow.tooltip_text = "Cast Shadows: shadow casting on/off for the selected objects. All casting = checked, none = unchecked, mixed = unchecked (checking synchronizes every selected object)."
-	_btn_obj_shadow.toggled.connect(func(on: bool): object_shadow_toggled.emit(on))
-	# Shapes group
-	_sep_shapes = _make_sep()
-	_btn_new_shape = MenuButton.new()
-	_btn_new_shape.name = "NewShape"
-	_btn_new_shape.icon = _load_icon("icon_new_shape.svg")
-	if _btn_new_shape.icon == null:
-		_btn_new_shape.text = "New Shape"
-	_btn_new_shape.flat = true
-	_btn_new_shape.tooltip_text = "New Shape: Create a new primitive 3D shape (drag base on any surface, set height)"
-	var popup: PopupMenu = _btn_new_shape.get_popup()
-	for shape_id in PBShapeFactory.get_shape_ids():
-		popup.add_item(String(shape_id).capitalize(), popup.item_count)
-	popup.id_pressed.connect(_on_shape_menu_pressed)
-
-	_btn_ngon = Button.new()
-	_btn_ngon.name = "NgonTool"
-	_btn_ngon.icon = _load_icon("icon_ngon.svg")
-	if _btn_ngon.icon == null:
-		_btn_ngon.text = "N-Gon"
-	_btn_ngon.flat = true
-	_btn_ngon.tooltip_text = "N-Gon: Draw custom polygon and extrude into 3D (Enter to size height)"
-	_btn_ngon.pressed.connect(func(): shape_requested.emit(&"ngon"))
-
-	_btn_edit_params = Button.new()
-	_btn_edit_params.name = "EditParams"
-	_btn_edit_params.icon = _load_icon("icon_edit_params.svg")
-	if _btn_edit_params.icon == null:
-		_btn_edit_params.text = "Edit Params"
-	_btn_edit_params.flat = true
-	_btn_edit_params.tooltip_text = "Edit Params: Re-edit creation parameters for the selected shape"
-	_btn_edit_params.disabled = true
-	_btn_edit_params.pressed.connect(func(): edit_params_requested.emit())
-
-	_btn_trim_walls = Button.new()
-	_btn_trim_walls.name = "TrimWalls"
-	_btn_trim_walls.icon = _load_icon("icon_trim_walls.svg")
-	if _btn_trim_walls.icon == null:
-		_btn_trim_walls.text = "Trim Walls"
-	_btn_trim_walls.flat = true
-	_btn_trim_walls.focus_mode = Control.FOCUS_NONE
-	_btn_trim_walls.tooltip_text = "Trim Walls: click wall faces to sweep mitred trim along them (teal hover, amber chosen; Enter / double-click applies, Esc cancels)"
-	_btn_trim_walls.pressed.connect(func(): trim_walls_requested.emit())
-
-	# Overlay panel group
-	_sep_overlay = _make_sep()
-	_btn_overlay = Button.new()
-	_btn_overlay.name = "OverlayToggle"
-	_btn_overlay.icon = _load_icon("icon_panel.svg")
-	if _btn_overlay.icon == null:
-		_btn_overlay.text = "Panel"
-	_btn_overlay.flat = true
-	_btn_overlay.toggle_mode = true
-	_btn_overlay.tooltip_text = "Toggle Overlay Panel: Show or hide the viewport overlay panel"
-	_btn_overlay.toggled.connect(func(pressed: bool): overlay_toggled.emit(pressed))
-
-	_btn_recover_overlay = Button.new()
-	_btn_recover_overlay.name = "RecoverPanel"
-	_btn_recover_overlay.icon = _load_icon("icon_panel_reset.svg")
-	if _btn_recover_overlay.icon == null:
-		_btn_recover_overlay.text = "↺"
-	_btn_recover_overlay.flat = true
-	_btn_recover_overlay.focus_mode = Control.FOCUS_NONE
-	_btn_recover_overlay.tooltip_text = "Reset Panel: Recover overlay panel and dock to bottom-left corner"
-	_btn_recover_overlay.pressed.connect(func(): reset_panel_requested.emit())
-
-	# Docks & settings group
-	_sep_docks = _make_sep()
-	_btn_materials = Button.new()
-	_btn_materials.name = "MaterialsButton"
-	_btn_materials.icon = _load_icon("icon_materials.svg")
-	if _btn_materials.icon == null:
-		_btn_materials.text = "Material"
-	_btn_materials.flat = true
-	_btn_materials.tooltip_text = "Material & UV: Focus the material picker and UV mapping dock"
-	_btn_materials.pressed.connect(func(): materials_dock_requested.emit())
 
 	_btn_uv_editor = Button.new()
 	_btn_uv_editor.name = "UvEditorButton"
@@ -467,206 +280,227 @@ func _build_ui() -> void:
 	_btn_uv_editor.flat = true
 	_btn_uv_editor.tooltip_text = "UV Editor: Open the 2D UV canvas panel in the bottom dock"
 	_btn_uv_editor.pressed.connect(func(): uv_editor_requested.emit())
+	_op_box.add_child(_btn_uv_editor)
 
-	_btn_settings = Button.new()
-	_btn_settings.name = "SettingsButton"
-	_btn_settings.icon = _load_icon("icon_settings.svg")
-	if _btn_settings.icon == null:
-		_btn_settings.text = "Settings"
-	_btn_settings.flat = true
-	_btn_settings.toggle_mode = true
-	_btn_settings.focus_mode = Control.FOCUS_NONE
-	_btn_settings.tooltip_text = "Display settings (grid, wireframe, selection, hover opacity)"
+	_btn_csg = _make_menu_button("CsgMenu", "icon_csg_union.svg", "CSG",
+		"CSG booleans on the selected meshes (select target first, cutter last)")
+	for i in CSG_OPS.size():
+		_btn_csg.get_popup().add_icon_item(_load_icon("icon_%s.svg" % CSG_OPS[i][0]), CSG_OPS[i][1], i)
+	_btn_csg.get_popup().id_pressed.connect(func(id: int): operation_requested.emit(CSG_OPS[id][0]))
+	_op_box.add_child(_btn_csg)
+
+	_btn_shading = _make_menu_button("ShadingMenu", "icon_lit.svg", "Shading",
+		"Shading: Lit and Cast Shadows for every selected object (PBMesh, MeshInstance3D, CSG). Checked = all on; checking synchronizes the whole selection.")
+	var shading: PopupMenu = _btn_shading.get_popup()
+	shading.add_icon_check_item(_load_icon("icon_lit.svg"), "Lit", 0)
+	shading.add_icon_check_item(_load_icon("icon_shadow.svg"), "Cast Shadows", 1)
+	shading.hide_on_checkable_item_selection = false
+	shading.id_pressed.connect(_on_shading_pressed)
+	_btn_shading.disabled = true
+	_op_box.add_child(_btn_shading)
+
+	_btn_more = _make_menu_button("MoreOps", "", "⋯", "More operations for this mode")
+	var dots := _editor_icon("GuiTabMenuHl")
+	if dots != null:
+		_btn_more.icon = dots
+		_btn_more.text = ""
+	_btn_more.get_popup().about_to_popup.connect(_fill_more_menu)
+	_btn_more.get_popup().id_pressed.connect(func(id: int):
+		if id >= 0 and id < _overflow_ops.size():
+			operation_requested.emit(_overflow_ops[id]))
+	_op_box.add_child(_btn_more)
+
+	_btn_select = _make_menu_button("SelectMenu", "icon_select_all.svg", "Select",
+		"Select: All, Invert, Grow, Shrink, Coplanar, Similar, Boundary, Face Loop, Face Ring")
+	var select_popup: PopupMenu = _btn_select.get_popup()
+	for i in SELECT_OPS.size():
+		var entry: Array = SELECT_OPS[i]
+		if entry.is_empty():
+			select_popup.add_separator()
+			continue
+		select_popup.add_icon_item(_load_icon(_op_icon(entry[0])), entry[1], i)
+		select_popup.set_item_tooltip(select_popup.get_item_index(i), _op_buttons[entry[0]].tooltip_text)
+	select_popup.about_to_popup.connect(func(): _sync_menu_items(select_popup, SELECT_OPS))
+	select_popup.id_pressed.connect(func(id: int): operation_requested.emit(SELECT_OPS[id][0]))
+	_row.add_child(_btn_select)
+	_row.add_child(_make_sep())
+
+	# Snap: the step readout opens Grid Settings.
+	_btn_grid_panel = Button.new()
+	_btn_grid_panel.name = "GridPanelToggle"
+	_btn_grid_panel.icon = _load_icon("icon_grid.svg")
+	_btn_grid_panel.text = "0.2m"
+	_btn_grid_panel.toggle_mode = true
+	_btn_grid_panel.flat = true
+	_btn_grid_panel.focus_mode = Control.FOCUS_NONE
+	_btn_grid_panel.tooltip_text = "Grid Settings and the snap step (unit / subdivisions; elevation when nonzero). Keys: =/- subdivisions, Shift+=/- unit, [/] elevation, \\ reset, Y snap, G draw-on-grid, hold V vertex snap"
+	_row.add_child(_btn_grid_panel)
+	grid_popup = PBGridPopup.new()
+	add_child(grid_popup)
+	_wire_popup(grid_popup, _btn_grid_panel, grid_panel_toggled)
+	grid_popup.vertex_snap_toggled.connect(func(on: bool): vertex_snap_toggled.emit(on))
+	grid_popup.proportional_toggled.connect(func(on: bool): proportional_toggled.emit(on))
+	grid_popup.proportional_radius_changed.connect(func(r: float): proportional_radius_changed.emit(r))
+
 	display_popup = PBDisplayPopup.new()
 	add_child(display_popup)
-	_wire_popup(display_popup, _btn_settings, settings_panel_toggled)
-	# Environment group
-	_btn_env = MenuButton.new()
-	_btn_env.name = "EnvButton"
-	_btn_env.icon = _load_icon("icon_env.svg")
-	if _btn_env.icon == null:
-		_btn_env.text = "Env"
-	_btn_env.flat = true
-	_btn_env.focus_mode = Control.FOCUS_NONE
-	_btn_env.tooltip_text = "Time of Day: Quick environment presets (Dawn, Day, Dusk, Night)"
-	var env_popup: PopupMenu = _btn_env.get_popup()
-	env_popup.add_item("🌅 Dawn", 0)
-	env_popup.add_item("☀️ Day", 1)
-	env_popup.add_item("🌇 Dusk", 2)
-	env_popup.add_item("🌙 Night", 3)
-	env_popup.id_pressed.connect(_on_env_menu_pressed)
+	display_popup.popup_hide.connect(func(): settings_panel_toggled.emit(false))
 
-	# Export group — the dialog carries format + bake options (PBM default,
-	# GLB modern bake or retro vertex-lit).
-	_sep_export = _make_sep()
-	_sep_env = _make_sep()
+	_apply_mode_ops(PBEditor.SelectMode.OBJECT)
 
-	# Export is context-independent (it always has something to say about the
-	# current scene), so nothing here may gate it: keep it out of every
-	# disabled path and keep its icon at the standard #e0e0e0 — a dimmer tint
-	# reads as "disabled" against the rest of the row.
-	_btn_export_more = Button.new()
-	_btn_export_more.name = "ExportDialogButton"
-	_btn_export_more.icon = _load_icon("icon_export.svg")
-	if _btn_export_more.icon == null:
-		_btn_export_more.text = "Export..."
-	_btn_export_more.flat = true
-	_btn_export_more.focus_mode = Control.FOCUS_NONE
-	_btn_export_more.tooltip_text = "Export...: open the export dialog (PBM default; GLB modern bake or retro vertex-lit, bake options)"
-	_btn_export_more.pressed.connect(func(): export_requested.emit())
+## The PoiBuilder menu: everything that is not an editing tool.
+func _build_menu() -> void:
+	_btn_menu = MenuButton.new()
+	_btn_menu.name = "PoiBuilderMenu"
+	_btn_menu.icon = _load_icon("pb_logo.svg")
+	if _btn_menu.icon == null:
+		_btn_menu.text = "PoiBuilder"
+	_btn_menu.flat = true
+	_btn_menu.tooltip_text = "PoiBuilder v%s" % PBEditor.PLUGIN_VERSION
+	var m: PopupMenu = _btn_menu.get_popup()
+	m.add_separator("PoiBuilder v%s" % PBEditor.PLUGIN_VERSION)
+	m.add_icon_item(_load_icon("icon_materials.svg"), "PoiBuilder Dock", MenuId.DOCK)
+	m.add_item("UV Editor", MenuId.UV)
+	m.add_separator()
+	m.add_icon_check_item(_load_icon("icon_panel.svg"), "Overlay Panel", MenuId.OVERLAY)
+	m.add_icon_item(_load_icon("icon_panel_reset.svg"), "Reset Panel Position", MenuId.RESET_PANEL)
+	m.add_icon_item(_load_icon("icon_settings.svg"), "Display Settings…", MenuId.DISPLAY)
+	_env_menu = PopupMenu.new()
+	_env_menu.name = "TimeOfDay"
+	var names := PBEnvironment.get_preset_names()
+	for i in names.size():
+		var p: Dictionary = PBEnvironment.get_preset(names[i])
+		_env_menu.add_radio_check_item(str(p.get("label", names[i].capitalize())), i)
+	_env_menu.id_pressed.connect(_on_env_menu_pressed)
+	m.add_submenu_node_item("Time of Day", _env_menu)
+	m.set_item_icon(m.item_count - 1, _load_icon("icon_env.svg"))
+	m.add_separator()
+	m.add_icon_item(_load_icon("icon_export.svg"), "Export…", MenuId.EXPORT)
+	m.add_icon_item(_load_icon("icon_docs.svg"), "Documentation", MenuId.DOCS)
+	m.set_item_tooltip(m.get_item_index(MenuId.EXPORT), "Open the export dialog (PBM default; GLB modern bake or retro vertex-lit, bake options)")
+	m.set_item_tooltip(m.get_item_index(MenuId.OVERLAY), "Pin the viewport overlay panel so it does not auto-hide")
+	m.id_pressed.connect(_on_menu_id_pressed)
 
-	_btn_docs = Button.new()
-	_btn_docs.name = "DocsButton"
-	_btn_docs.icon = _load_icon("icon_docs.svg")
-	if _btn_docs.icon == null:
-		_btn_docs.text = "Docs"
-	_btn_docs.flat = true
-	_btn_docs.focus_mode = Control.FOCUS_NONE
-	_btn_docs.tooltip_text = "Docs: Open the bundled PoiBuilder documentation"
-	_btn_docs.pressed.connect(func(): docs_requested.emit())
-
-	_update_row_layout()
+func _on_menu_id_pressed(id: int) -> void:
+	var m: PopupMenu = _btn_menu.get_popup()
+	match id:
+		MenuId.DOCK:
+			materials_dock_requested.emit()
+		MenuId.UV:
+			uv_editor_requested.emit()
+		MenuId.OVERLAY:
+			var idx := m.get_item_index(MenuId.OVERLAY)
+			m.set_item_checked(idx, not m.is_item_checked(idx))
+			overlay_toggled.emit(m.is_item_checked(idx))
+		MenuId.RESET_PANEL:
+			reset_panel_requested.emit()
+		MenuId.DISPLAY:
+			_open_under(display_popup, _btn_menu)
+			settings_panel_toggled.emit(true)
+		MenuId.EXPORT:
+			export_requested.emit()
+		MenuId.DOCS:
+			docs_requested.emit()
 
 func _make_sep() -> VSeparator:
 	return VSeparator.new()
 
-## Sets layout mode: AUTO (0), SINGLE (1), or TWO_ROWS (2).
-func set_rows_mode(mode: int) -> void:
-	rows_mode = (clampi(mode, 0, 2)) as RowsMode
-	if rows_mode == RowsMode.AUTO:
-		_check_auto_split()
-	else:
-		set_two_rows(rows_mode == RowsMode.TWO_ROWS)
-	_update_split_button_tooltip()
-## Sets whether the toolbar is split across 2 horizontal rows.
-func set_two_rows(value: bool) -> void:
-	_extended_visible = value
-	if _btn_split_rows != null and _btn_split_rows.button_pressed != value:
-		_btn_split_rows.set_pressed_no_signal(value)
-	_update_row_layout()
+func _make_menu_button(node_name: String, icon_name: String, fallback_text: String, tip: String) -> MenuButton:
+	var mb := MenuButton.new()
+	mb.name = node_name
+	if not icon_name.is_empty():
+		mb.icon = _load_icon(icon_name)
+	if mb.icon == null:
+		mb.text = fallback_text
+	mb.flat = true
+	mb.tooltip_text = tip
+	return mb
 
-func _check_auto_split() -> void:
-	pass
+## The icon file of an op button (for its menu item).
+func _op_icon(op_name: String) -> String:
+	return {
+		"select_all": "icon_select_all.svg", "invert_selection": "icon_invert_selection.svg",
+		"grow_selection": "icon_grow_selection.svg", "shrink_selection": "icon_shrink_selection.svg",
+		"select_coplanar": "icon_select_coplanar.svg", "select_similar": "icon_select_similar.svg",
+		"select_boundary": "icon_select_boundary.svg", "select_face_loop": "icon_face_loop.svg",
+		"select_face_ring": "icon_face_ring.svg", "connect_edges": "icon_connect.svg",
+		"collapse_elements": "icon_collapse.svg", "fill_hole": "icon_fill_hole.svg",
+		"knife_tool": "icon_knife.svg", "extrude_faces": "icon_extrude.svg",
+		"inset_faces": "icon_inset.svg", "bevel_edges": "icon_bevel.svg",
+		"bridge_edges": "icon_bridge.svg", "insert_edge_loop": "icon_loop_cut.svg",
+		"merge_faces": "icon_merge.svg", "subdivide_faces": "icon_subdivide.svg",
+		"weld_vertices": "icon_weld.svg", "detach_faces": "icon_detach.svg",
+		"delete_faces": "icon_delete.svg",
+	}.get(op_name, "")
 
-func _on_split_rows_button_toggled(pressed: bool) -> void:
-	_extended_visible = pressed
-	_row3.visible = pressed
-	if _row4 != null:
-		_row4.visible = pressed
-	split_rows_toggled.emit(pressed)
+## First of the editor theme's icons by name (null outside the editor).
+func _editor_icon(icon_name: String) -> Texture2D:
+	if not Engine.is_editor_hint():
+		return null
+	var theme := EditorInterface.get_editor_theme()
+	if theme == null or not theme.has_icon(icon_name, "EditorIcons"):
+		return null
+	return theme.get_icon(icon_name, "EditorIcons")
 
-func _on_split_rows_button_gui_input(_event: InputEvent) -> void:
-	pass
+## Shows the current mode's operations in order (MODE_OPS) and hides the rest.
+func _apply_mode_ops(mode: PBEditor.SelectMode) -> void:
+	var wanted: Array = MODE_OPS.get(mode, [])
+	var shown: Array = wanted
+	_overflow_ops = []
+	if wanted.size() > MAX_VISIBLE_OPS:
+		shown = wanted.slice(0, MAX_VISIBLE_OPS - 1)
+		_overflow_ops = wanted.slice(MAX_VISIBLE_OPS - 1)
+	for child in _op_box.get_children():
+		(child as Control).visible = false
+	var order := 0
+	for key in shown:
+		var node := _op_node(key)
+		if node == null:
+			continue
+		_op_box.move_child(node, order)
+		node.visible = true
+		order += 1
+	_btn_more.visible = not _overflow_ops.is_empty()
+	_op_box.move_child(_btn_more, order)
 
-func _update_split_button_tooltip() -> void:
-	if _btn_split_rows != null:
-		_btn_split_rows.tooltip_text = "Extended Tools: Toggle Rows 3 & 4 (Grid, Selection, Object Tools, CSG, Snapping)"
-func _update_row_layout() -> void:
-	for c in _row1.get_children():
-		_row1.remove_child(c)
-	for c in _row2.get_children():
-		_row2.remove_child(c)
-	for c in _row3.get_children():
-		_row3.remove_child(c)
+func _op_node(key: String) -> Control:
+	match key:
+		"csg":
+			return _btn_csg
+		"shading":
+			return _btn_shading
+		"uv_editor":
+			return _btn_uv_editor
+	return _op_buttons.get(key, null)
 
-	_row1.visible = true
-	_row2.visible = true
-	_row3.visible = _extended_visible
-	if _row4 != null:
-		_row4.visible = _extended_visible
+## Rebuilds the ⋮ menu for this mode, each item enabled like its button.
+func _fill_more_menu() -> void:
+	var popup: PopupMenu = _btn_more.get_popup()
+	popup.clear()
+	for i in _overflow_ops.size():
+		var op_name: String = _overflow_ops[i]
+		var btn: Button = _op_buttons[op_name]
+		popup.add_icon_item(_load_icon(_op_icon(op_name)), btn.tooltip_text.get_slice(":", 0), i)
+		popup.set_item_tooltip(i, btn.tooltip_text)
+		popup.set_item_disabled(i, btn.disabled)
 
-	# Row 1: Header | Tools | Mesh Operations | Env
-	var grp_header: Array[Control] = [_logo, _btn_split_rows]
-	var grp_tools: Array[Control] = [_sep_tools, _btn_move, _btn_rotate, _btn_scale]
-	var grp_ops: Array[Control] = [
-		_sep_ops,
-		_op_buttons["extrude_faces"], _op_buttons["inset_faces"], _op_buttons["bevel_edges"],
-		_op_buttons["bridge_edges"], _op_buttons["connect_edges"], _op_buttons["collapse_elements"], _op_buttons["fill_hole"],
-		_op_buttons["knife_tool"], _op_buttons["insert_edge_loop"],
-		_op_buttons["merge_faces"], _op_buttons["subdivide_faces"],
-		_op_buttons["weld_vertices"], _op_buttons["detach_faces"],
-		_op_buttons["delete_faces"]
-	]
-	for c in grp_header: _row1.add_child(c)
-	for c in grp_tools: _row1.add_child(c)
-	for c in grp_ops: _row1.add_child(c)
-	_row1.add_child(_sep_env)
-	_row1.add_child(_btn_env)
+## Mirrors the op buttons' enabled state onto a menu's items.
+func _sync_menu_items(popup: PopupMenu, entries: Array) -> void:
+	for i in entries.size():
+		if entries[i].is_empty():
+			continue
+		popup.set_item_disabled(popup.get_item_index(i), _op_buttons[entries[i][0]].disabled)
 
-	# Row 2 (Compact, never exceeding "Mesh"):
-	# Modes | Space | Shapes | Docks & Export — the Grid section lives on
-	# Row 3, which has the room for it.
-	var grp_space: Array[Control] = [_sep_space, _btn_space]
-	var grp_shapes: Array[Control] = [_sep_shapes, _btn_new_shape, _btn_ngon, _btn_edit_params]
-	var grp_docks: Array[Control] = [
-		_sep_docks, _btn_materials, _btn_uv_editor, _btn_overlay, _btn_recover_overlay,
-		_btn_settings, _sep_export, _btn_export_more, _btn_docs
-	]
-	_row2.add_child(_btn_object)
-	_row2.add_child(_btn_vertex)
-	_row2.add_child(_btn_edge)
-	_row2.add_child(_btn_face)
-	_row2.add_child(_btn_texture)
-	for c in grp_space: _row2.add_child(c)
-	for c in grp_shapes: _row2.add_child(c)
-	for c in grp_docks: _row2.add_child(c)
-
-	# Row 3 (Extended: Grid & Snapping + Selection Suite + Auto-Smooth + Object State).
-	# The grid group's separator goes AFTER it: it used to lead the row.
-	var grp_row3_grid: Array[Control] = [_btn_grid_panel, _lbl_grid_state, _sep_grid]
-	var grp_row3_sel: Array[Control] = [
-		_op_buttons["select_all"], _op_buttons["invert_selection"], _op_buttons["grow_selection"],
-		_op_buttons["shrink_selection"], _op_buttons["select_coplanar"], _op_buttons["select_similar"],
-		_op_buttons["select_boundary"], _op_buttons["select_face_loop"], _op_buttons["select_face_ring"],
-		_sep_row3_smooth, _op_buttons["smooth_auto"]
-	]
-	var grp_row3_state: Array[Control] = [_sep_row3_state, _btn_obj_lit, _btn_obj_shadow]
-	for c in grp_row3_grid: _row3.add_child(c)
-	for c in grp_row3_sel: _row3.add_child(c)
-	for c in grp_row3_state: _row3.add_child(c)
-
-	# Row 4 (Extended: Snapping Controls + Object Tools + CSG Booleans):
-	if _row4 != null:
-		for c in _row4.get_children():
-			_row4.remove_child(c)
-		var grp_row4_snap: Array[Control] = [
-			_btn_vertex_snap, _btn_proportional, _spin_prop_radius
-		]
-		var grp_row4_obj: Array[Control] = [
-			_sep_row3_obj,
-			_op_buttons["merge_objects"], _op_buttons["mirror_object"], _op_buttons["center_pivot"],
-			_op_buttons["freeze_transform"], _op_buttons["poibuilderize"]
-		]
-		var grp_row4_csg: Array[Control] = [
-			_sep_row3_csg,
-			_op_buttons["csg_union"], _op_buttons["csg_subtract"], _op_buttons["csg_intersect"]
-		]
-		var grp_row4_tools: Array[Control] = [
-			_sep_row4_tools, _btn_trim_walls
-		]
-		for c in grp_row4_snap: _row4.add_child(c)
-		for c in grp_row4_obj: _row4.add_child(c)
-		for c in grp_row4_csg: _row4.add_child(c)
-		for c in grp_row4_tools: _row4.add_child(c)
-## Total number of controls and buttons across the toolbar rows.
+## Number of visible controls in the toolbar row (separators not counted).
 func get_item_count() -> int:
-	return _row1.get_child_count() + _row2.get_child_count() + _row3.get_child_count() + (_row4.get_child_count() if _row4 != null else 0)
+	var n := 0
+	for c in _row.get_children() + _op_box.get_children():
+		if (c as Control).visible and not c is Separator and c != _op_box:
+			n += 1
+	return n
 
 static func _load_icon(icon_name: String) -> Texture2D:
 	return PBIcons.load_icon(icon_name)
-
-func _create_tool_button(text: String, tool: PBEditor.ToolMode, icon_name: String) -> Button:
-	var btn := Button.new()
-	btn.name = "Tool" + text
-	btn.icon = _load_icon(icon_name)
-	if btn.icon == null:
-		btn.text = text
-	btn.toggle_mode = true
-	btn.flat = true
-	btn.button_group = _tool_group
-	btn.tooltip_text = "%s tool (%s)" % [text, ["W", "E", "R"][tool]]
-	btn.pressed.connect(_on_tool_button_pressed.bind(tool))
-	return btn
 
 func _create_mode_button(text: String, mode: PBEditor.SelectMode, icon_name: String) -> Button:
 	var btn := Button.new()
@@ -699,7 +533,9 @@ func _make_op_button(text: String, op_name: String, tooltip: String, icon_name: 
 		btn.text = text
 	btn.pressed.connect(func(): operation_requested.emit(op_name))
 	_op_buttons[op_name] = btn
+	_op_box.add_child(btn)
 	return btn
+
 # ==============================================================================
 # Editor Binding
 # ==============================================================================
@@ -708,8 +544,6 @@ func set_editor(value: PBEditor) -> void:
 	if editor != null:
 		if editor.select_mode_changed.is_connected(_on_mode_changed):
 			editor.select_mode_changed.disconnect(_on_mode_changed)
-		if editor.tool_mode_changed.is_connected(_on_tool_changed):
-			editor.tool_mode_changed.disconnect(_on_tool_changed)
 		if editor.orientation_space_changed.is_connected(_on_space_changed):
 			editor.orientation_space_changed.disconnect(_on_space_changed)
 		if editor.element_selection_changed.is_connected(_on_selection_info_changed):
@@ -719,12 +553,10 @@ func set_editor(value: PBEditor) -> void:
 	editor = value
 	if editor != null:
 		editor.select_mode_changed.connect(_on_mode_changed)
-		editor.tool_mode_changed.connect(_on_tool_changed)
 		editor.orientation_space_changed.connect(_on_space_changed)
 		editor.element_selection_changed.connect(_on_selection_info_changed)
 		editor.active_mesh_changed.connect(_on_selection_info_changed)
 		_on_mode_changed(editor.select_mode)
-		_on_tool_changed(editor.tool_mode)
 		_on_space_changed(editor.orientation_space)
 		_on_selection_info_changed()
 
@@ -738,14 +570,13 @@ func _on_mode_changed(mode: PBEditor.SelectMode) -> void:
 	_btn_edge.set_pressed_no_signal(mode == PBEditor.SelectMode.EDGE)
 	_btn_face.set_pressed_no_signal(mode == PBEditor.SelectMode.FACE)
 	_btn_texture.set_pressed_no_signal(mode == PBEditor.SelectMode.TEXTURE)
-
-func _on_tool_changed(tool: PBEditor.ToolMode) -> void:
-	_btn_move.set_pressed_no_signal(tool == PBEditor.ToolMode.MOVE)
-	_btn_rotate.set_pressed_no_signal(tool == PBEditor.ToolMode.ROTATE)
-	_btn_scale.set_pressed_no_signal(tool == PBEditor.ToolMode.SCALE)
+	_apply_mode_ops(mode)
 
 func _on_space_changed(space: PBEditor.OrientationSpace) -> void:
-	_btn_space.text = PBEditor.OrientationSpace.keys()[space].capitalize()
+	var space_name: String = PBEditor.OrientationSpace.keys()[space].capitalize()
+	_btn_space.tooltip_text = "Gizmo space: %s (X cycles Element, Object, World)" % space_name
+	if _btn_space.icon == null:
+		_btn_space.text = space_name
 
 ## Op buttons enable per selection context (mode + counts); Edit Params
 ## enables when the selected mesh is a pristine factory shape. Refreshed on
@@ -842,27 +673,32 @@ func _on_selection_info_changed(_arg = null) -> void:
 	if _op_buttons.has("smooth_auto"):
 		_op_buttons["smooth_auto"].disabled = not has_mesh
 	_btn_edit_params.disabled = not _active_mesh_editable()
+	_btn_edit_params.visible = not _btn_edit_params.disabled
 
-
+## Mirrors vertex snapping and soft selection into Grid Settings WITHOUT
+## emitting (the plugin owns the state).
 func sync_snapping(v_snap: bool, prop: bool, radius: float) -> void:
-	if _btn_vertex_snap != null and _btn_vertex_snap.button_pressed != v_snap:
-		_btn_vertex_snap.set_pressed_no_signal(v_snap)
-	if _btn_proportional != null and _btn_proportional.button_pressed != prop:
-		_btn_proportional.set_pressed_no_signal(prop)
-	if _spin_prop_radius != null and not is_equal_approx(_spin_prop_radius.value, radius):
-		_spin_prop_radius.set_value_no_signal(radius)
+	grid_popup.sync_snapping(v_snap, prop, radius)
 
-## Mirrors the selection's combined Lit / Cast Shadows state onto the row-3
-## toggles WITHOUT emitting. `lit_state`/`shadow_state` are PBObjectState
-## tri-states: 1 all on, 0 all off, -1 mixed (renders unchecked, like a
-## mixed checkbox; checking it synchronizes every selected object).
+## Mirrors the selection's combined Lit / Cast Shadows state onto the Shading
+## menu WITHOUT emitting. `lit_state`/`shadow_state` are PBObjectState
+## tri-states: 1 all on, 0 all off, -1 mixed (renders unchecked, like a mixed
+## checkbox; checking it synchronizes every selected object).
 func sync_object_state(lit_state: int, shadow_state: int, enabled: bool) -> void:
-	if _btn_obj_lit != null:
-		_btn_obj_lit.disabled = not enabled
-		_btn_obj_lit.set_pressed_no_signal(lit_state == 1)
-	if _btn_obj_shadow != null:
-		_btn_obj_shadow.disabled = not enabled
-		_btn_obj_shadow.set_pressed_no_signal(shadow_state == 1)
+	var shading: PopupMenu = _btn_shading.get_popup()
+	_btn_shading.disabled = not enabled
+	shading.set_item_checked(shading.get_item_index(0), lit_state == 1)
+	shading.set_item_checked(shading.get_item_index(1), shadow_state == 1)
+
+func _on_shading_pressed(id: int) -> void:
+	var shading: PopupMenu = _btn_shading.get_popup()
+	var idx := shading.get_item_index(id)
+	var on := not shading.is_item_checked(idx)
+	shading.set_item_checked(idx, on)
+	if id == 0:
+		object_lit_toggled.emit(on)
+	else:
+		object_shadow_toggled.emit(on)
 
 ## A mesh can re-open its params while it is still the pristine factory shape
 ## it was created as (no element drags, no mesh ops).
@@ -880,17 +716,14 @@ func _on_mode_button_pressed(mode: PBEditor.SelectMode) -> void:
 		_on_mode_changed(editor.select_mode)
 	mode_button_pressed.emit(mode)
 
-func _on_tool_button_pressed(tool: PBEditor.ToolMode) -> void:
-	if editor != null:
-		editor.tool_mode = tool
-		_on_tool_changed(editor.tool_mode)
-	tool_button_pressed.emit(tool)
-
 func _on_space_button_pressed() -> void:
 	if editor != null:
 		editor.cycle_orientation_space()
 
 func _on_shape_menu_pressed(id: int) -> void:
+	if id == TRIM_WALLS_ID:
+		trim_walls_requested.emit()
+		return
 	var ids := PBShapeFactory.get_shape_ids()
 	if id >= 0 and id < ids.size():
 		shape_requested.emit(ids[id])
@@ -903,17 +736,18 @@ func _on_shape_menu_pressed(id: int) -> void:
 ## enabled whenever a PBMesh is selected — including OBJECT mode (Object is
 ## its own mode; switching back to an element mode must always be possible).
 func set_editing_active(active: bool) -> void:
-	for btn: Button in [_btn_move, _btn_rotate, _btn_scale, _btn_space,
-			_btn_object, _btn_vertex, _btn_edge, _btn_face, _btn_texture, _btn_uv_editor]:
+	for btn: Button in [_btn_space, _btn_object, _btn_vertex, _btn_edge, _btn_face, _btn_texture, _btn_uv_editor]:
 		btn.disabled = not active
 	# New Shape stays enabled: creation needs no editing context.
 	_on_selection_info_changed()
 
+## Reflects the overlay pin on the PoiBuilder menu's Overlay Panel item.
 func set_overlay_pinned(pinned: bool) -> void:
-	_btn_overlay.set_pressed_no_signal(pinned)
+	var m: PopupMenu = _btn_menu.get_popup()
+	m.set_item_checked(m.get_item_index(MenuId.OVERLAY), pinned)
 
-## Mirrors PBGrid into the one-line readout WITHOUT emitting (the plugin
-## owns the state; the overlay panel is the control surface).
+## Mirrors PBGrid into the snap button's readout WITHOUT emitting (the plugin
+## owns the state; Grid Settings is the control surface).
 func sync_grid(g: PBGrid) -> void:
 	if g == null:
 		return
@@ -923,7 +757,7 @@ func sync_grid(g: PBGrid) -> void:
 		text += "  " + elev
 	if not g.enabled:
 		text += " (snap off)"
-	_lbl_grid_state.text = text
+	_btn_grid_panel.text = text
 
 ## Lets the plugin reflect external close events back on the button.
 func set_grid_panel_open(open: bool) -> void:
@@ -959,31 +793,28 @@ func _open_under(popup: Popup, anchor: Control) -> void:
 	popup.position = Vector2i(below)
 	popup.popup()
 
-## Reflects materials dock open/closed state on the button.
-func set_materials_dock_active(active: bool) -> void:
-	if _btn_materials != null and _btn_materials.button_pressed != active:
-		_btn_materials.set_pressed_no_signal(active)
-
 func set_settings_panel_open(open: bool) -> void:
-	if _btn_settings != null and _btn_settings.button_pressed != open:
-		_btn_settings.set_pressed_no_signal(open)
 	if not open and display_popup.visible:
 		display_popup.hide()
 
 func new_shape_button() -> MenuButton:
 	return _btn_new_shape
+
 func _on_env_menu_pressed(id: int) -> void:
 	var names := PBEnvironment.get_preset_names()
 	if id >= 0 and id < names.size():
 		set_env_preset(names[id])
 		env_preset_requested.emit(names[id])
 
+## Checks the active preset in the Time of Day submenu.
 func set_env_preset(preset_name: String) -> void:
-	if _btn_env == null:
-		return
-	var p := PBEnvironment.get_preset(preset_name)
-	_btn_env.tooltip_text = "Time of Day: %s (Click to change: Dawn, Day, Dusk, Night)" % p.get("name", preset_name.capitalize())
-	if _btn_env.icon == null:
-		_btn_env.text = p.get("label", preset_name.capitalize()) + " ▾"
-func env_button() -> MenuButton:
-	return _btn_env
+	var names := PBEnvironment.get_preset_names()
+	for i in names.size():
+		_env_menu.set_item_checked(_env_menu.get_item_index(i), names[i] == preset_name.to_lower())
+
+## The PoiBuilder menu button (its Time of Day submenu: env_menu()).
+func menu_button() -> MenuButton:
+	return _btn_menu
+
+func env_menu() -> PopupMenu:
+	return _env_menu

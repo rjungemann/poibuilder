@@ -107,7 +107,7 @@ var _last_scroll_scan_msec: int = -10000
 func _get_plugin_name() -> String:
 	return "PoiBuilder"
 
-const VERSION := "0.9.192+sketchy.3"
+const VERSION := "0.9.192+sketchy.4"
 
 ## How shapes are drawn: 0 = drag a base (ProBuilder, default), 1 = edge
 ## first (GoBuild: click an edge at any angle, pull the depth, then height).
@@ -207,7 +207,6 @@ func _enter_tree():
 	toolbar.export_requested.connect(_on_export_requested)
 	toolbar.docs_requested.connect(_on_docs_requested)
 	toolbar.env_preset_requested.connect(_on_env_preset_requested)
-	toolbar.split_rows_toggled.connect(_on_toolbar_split_rows_toggled)
 	toolbar.vertex_snap_toggled.connect(func(on: bool):
 		gizmo_plugin.element_editor.vertex_snap_enabled = on
 		if editor.active_mesh != null:
@@ -225,13 +224,6 @@ func _enter_tree():
 	)
 	toolbar.object_lit_toggled.connect(_on_object_lit_toggled)
 	toolbar.object_shadow_toggled.connect(_on_object_shadow_toggled)
-	if Engine.is_editor_hint():
-		var ed_settings := EditorInterface.get_editor_settings()
-		if ed_settings != null:
-			if ed_settings.has_setting("poibuilder/toolbar/rows_mode"):
-				toolbar.set_rows_mode(int(ed_settings.get_setting("poibuilder/toolbar/rows_mode")))
-			elif ed_settings.has_setting("poibuilder/toolbar/two_rows"):
-				toolbar.set_two_rows(bool(ed_settings.get_setting("poibuilder/toolbar/two_rows")))
 	_add_toolbar_row_below_3d_toolbar()
 	_export_dialog = PBExportDialog.new()
 	if Engine.is_editor_hint():
@@ -1699,12 +1691,6 @@ func _on_docs_requested() -> void:
 		logger.info("plugin", "Opened docs on GitHub Pages (no local site built)")
 
 
-func _on_toolbar_split_rows_toggled(two_rows: bool) -> void:
-	if Engine.is_editor_hint():
-		var ed_settings := EditorInterface.get_editor_settings()
-		if ed_settings != null:
-			ed_settings.set_setting("poibuilder/toolbar/rows_mode", toolbar.rows_mode)
-			ed_settings.set_setting("poibuilder/toolbar/two_rows", two_rows)
 func _load_display_settings() -> void:
 	var grid_op := 0.7
 	var wire_op := 0.7
@@ -2753,7 +2739,7 @@ func set_placement_style(style: int) -> void:
 ## invisible (a sticky armed state used to swallow clicks "silently").
 ## What the creation session expects next, and the live extents / paint
 ## readout under it: both show in the viewport's top banner (they were rows of
-## the overlay panel until v0.9.192+sketchy.3).
+## the overlay panel until v0.9.192+sketchy.4).
 var _creation_hint_text := ""
 var _creation_extents_text := ""
 

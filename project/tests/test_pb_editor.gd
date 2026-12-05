@@ -207,72 +207,132 @@ func test_editor_hover_id_setter_emits_on_change_only():
 # PBToolbar Tests
 # ==============================================================================
 
-func test_toolbar_initial_state():
+## v0.9.192+sketchy.4: one row (four rows, 62 controls before), led by the
+## PoiBuilder menu; Move/Rotate/Scale are the engine's own buttons.
+func test_toolbar_is_one_row_led_by_the_menu():
 	var tb := PBToolbar.new()
 	add_child_autofree(tb)
+	assert_true(tb._row is HFlowContainer, "one row, wrapping only when the viewport is narrow")
+	for gone in ["_row2", "_row3", "_row4", "_btn_split_rows", "_btn_move", "_btn_rotate", "_btn_scale",
+			"_btn_export_more", "_btn_docs", "_btn_env", "_btn_settings", "_btn_overlay", "_btn_ngon", "_logo"]:
+		assert_false(gone in tb, "%s is gone" % gone)
+	assert_eq(tb._row.get_child(0), tb._btn_menu, "the row starts with the PoiBuilder menu")
+	assert_true(tb._btn_menu is MenuButton)
+	assert_true(tb._btn_menu.tooltip_text.begins_with("PoiBuilder v"), "its tooltip names the version")
+	var m: PopupMenu = tb._btn_menu.get_popup()
+	assert_true(m.is_item_separator(0) and m.get_item_text(0).begins_with("PoiBuilder v"), "and so does its first line")
+	for op in ["bevel_edges", "bridge_edges", "connect_edges", "collapse_elements", "fill_hole"]:
+		assert_not_null(tb._op_buttons.get(op), "%s keeps its button" % op)
+	assert_lte(tb.get_item_count(), 19, "at most 19 controls show: %d" % tb.get_item_count())
 
-	# Items across rows: Logo, Split button, sep, Move/Rotate/Scale, sep, Object/Vertex/Edge/Face/Texture, sep, Space,
-	# sep, Grid, GridState, sep, 14 op buttons (incl Bevel, Bridge, Connect, Collapse, Fill Hole), sep, New Shape, Ngon, Edit Params, sep, Panel toggle, Recover Panel,
-	# sep, Material button, UV button, Settings button, sep, Export button.
-	assert_true(tb._row1.visible, "Row 1 should be visible")
-	assert_true(tb._row2.visible, "Row 2 should be visible by default")
-	assert_true(tb._row3.visible, "Row 3 (extended tools) ships visible by default")
-	assert_true(tb._row4.visible, "Row 4 (extended tools) ships visible by default")
-	assert_true(tb._btn_split_rows.button_pressed, "Extended Tools toggle starts pressed to match the visible rows")
-	assert_not_null(tb._btn_export_more, "Export dialog button should exist")
-	assert_not_null(tb._op_buttons.get("bevel_edges"), "Bevel op button should exist")
-	assert_not_null(tb._op_buttons.get("bridge_edges"), "Bridge op button should exist")
-	assert_not_null(tb._op_buttons.get("connect_edges"), "Connect op button should exist")
-	assert_not_null(tb._op_buttons.get("collapse_elements"), "Collapse op button should exist")
-	assert_not_null(tb._op_buttons.get("fill_hole"), "Fill hole op button should exist")
-	assert_not_null(tb._btn_split_rows, "Split rows button should exist")
-	assert_true(tb._logo is Button, "Toolbar should lead with the PoiBuilder logo (a flat button, padded like the rows below)")
-	assert_eq(tb._logo.button_mask, 0, "the logo takes no clicks")
-	assert_true(tb._logo.tooltip_text.begins_with("PoiBuilder v"), "its tooltip names the version")
-	assert_eq(tb._row1.get_child(0), tb._logo, "First item in Row 1 must be logo")
-	assert_eq(tb._row1.get_child(1), tb._btn_split_rows, "Split button must be on the left right next to logo")
-	assert_eq(tb._btn_space.text, "Element", "Space button shows the current space")
-
-func test_toolbar_extended_row_toggle():
+func test_toolbar_menu_items_emit_their_actions():
 	var tb := PBToolbar.new()
 	add_child_autofree(tb)
+	var got: Array = []
+	tb.materials_dock_requested.connect(func(): got.append("dock"))
+	tb.uv_editor_requested.connect(func(): got.append("uv"))
+	tb.overlay_toggled.connect(func(on: bool): got.append("overlay %s" % on))
+	tb.reset_panel_requested.connect(func(): got.append("reset"))
+	tb.export_requested.connect(func(): got.append("export"))
+	tb.docs_requested.connect(func(): got.append("docs"))
+	tb.env_preset_requested.connect(func(p: String): got.append("env " + p))
+	var m: PopupMenu = tb._btn_menu.get_popup()
+	for id in [PBToolbar.MenuId.DOCK, PBToolbar.MenuId.UV, PBToolbar.MenuId.OVERLAY, PBToolbar.MenuId.OVERLAY,
+			PBToolbar.MenuId.RESET_PANEL, PBToolbar.MenuId.EXPORT, PBToolbar.MenuId.DOCS]:
+		m.id_pressed.emit(id)
+	tb.env_menu().id_pressed.emit(PBEnvironment.get_preset_names().find("dusk"))
+	assert_eq(got, ["dock", "uv", "overlay true", "overlay false", "reset", "export", "docs", "env dusk"])
+	var env := tb.env_menu()
+	assert_true(env.is_item_checked(env.get_item_index(PBEnvironment.get_preset_names().find("dusk"))), "the picked preset is checked")
+	tb.set_overlay_pinned(true)
+	assert_true(m.is_item_checked(m.get_item_index(PBToolbar.MenuId.OVERLAY)), "the menu reflects the overlay pin")
 
-	# Rows ship visible (v0.9.164); the toggle folds both extended rows.
-	assert_true(tb._row1.visible)
-	assert_true(tb._row2.visible)
-	assert_true(tb._row3.visible)
-	assert_true(tb._row4.visible)
+## Each mode shows its own operations (MODE_OPS); more than eight overflow
+## into the ⋮ menu.
+func test_toolbar_operations_follow_the_mode():
+	var tb := PBToolbar.new()
+	var ed := PBEditor.new()
+	add_child_autofree(tb)
+	tb.editor = ed
+	var shown := func() -> Array:
+		var out: Array = []
+		for c in tb._op_box.get_children():
+			if (c as Control).visible:
+				out.append(String(c.name))
+		return out
+	assert_eq(shown.call(), ["OpMerge Objs", "OpMirror", "OpCenter Pivot", "OpFreeze Xform", "OpAuto Smooth",
+		"CsgMenu", "OpPoibuilderize", "ShadingMenu"], "Object mode")
+	ed.select_mode = PBEditor.SelectMode.VERTEX
+	assert_eq(shown.call(), ["OpWeld", "OpConnect", "OpCollapse", "OpFill Hole", "OpKnife"], "Vertex mode")
+	ed.select_mode = PBEditor.SelectMode.EDGE
+	assert_eq(shown.call(), ["OpExtrude", "OpBevel", "OpBridge", "OpLoop Cut", "OpConnect", "OpCollapse",
+		"OpFill Hole", "OpKnife"], "Edge mode: eight, no overflow")
+	ed.select_mode = PBEditor.SelectMode.FACE
+	assert_eq(shown.call(), ["OpExtrude", "OpInset", "OpBevel", "OpMerge", "OpSubdiv", "OpDetach", "OpDel",
+		"MoreOps"], "Face mode: seven and the ⋮ menu")
+	assert_eq(tb._overflow_ops, ["connect_edges", "collapse_elements", "fill_hole", "knife_tool"])
+	ed.select_mode = PBEditor.SelectMode.TEXTURE
+	assert_eq(shown.call(), ["UvEditorButton"], "Texture mode: the UV editor")
 
-	var received: Array = []
-	tb.split_rows_toggled.connect(func(val): received.append(val))
+func test_toolbar_menus_mirror_the_buttons_enabled_state():
+	var tb := PBToolbar.new()
+	var ed := PBEditor.new()
+	add_child_autofree(tb)
+	tb.editor = ed
+	ed.select_mode = PBEditor.SelectMode.FACE
+	var got: Array = []
+	tb.operation_requested.connect(func(op: String): got.append(op))
+	var more: PopupMenu = tb._btn_more.get_popup()
+	more.about_to_popup.emit()
+	assert_eq(more.item_count, 4, "the ⋮ menu lists the mode's overflow")
+	for i in more.item_count:
+		assert_eq(more.is_item_disabled(i), tb._op_buttons[tb._overflow_ops[i]].disabled, "item %d mirrors its button" % i)
+	more.id_pressed.emit(3)
+	var select: PopupMenu = tb._btn_select.get_popup()
+	select.about_to_popup.emit()
+	var all_idx := select.get_item_index(0)
+	assert_eq(select.is_item_disabled(all_idx), tb._op_buttons["select_all"].disabled, "Select All mirrors its button")
+	select.id_pressed.emit(0)
+	tb._btn_csg.get_popup().id_pressed.emit(1)
+	assert_eq(got, ["knife_tool", "select_all", "csg_subtract"], "menu items request their ops")
 
-	# Toggle the extended rows off
-	tb._btn_split_rows.button_pressed = false
-	assert_false(tb._row3.visible, "Row 3 should be hidden when toggled off")
-	assert_false(tb._row4.visible, "Row 4 should be hidden when toggled off")
-	assert_true(tb._row1.visible, "Row 1 stays visible")
-	assert_true(tb._row2.visible, "Row 2 stays visible")
+func test_toolbar_shading_menu_mirrors_and_toggles():
+	var tb := PBToolbar.new()
+	add_child_autofree(tb)
+	var shading: PopupMenu = tb._btn_shading.get_popup()
+	tb.sync_object_state(1, -1, true)
+	assert_false(tb._btn_shading.disabled)
+	assert_true(shading.is_item_checked(shading.get_item_index(0)), "all lit: Lit checked")
+	assert_false(shading.is_item_checked(shading.get_item_index(1)), "mixed shadows: unchecked")
+	var got: Array = []
+	tb.object_shadow_toggled.connect(func(on: bool): got.append(on))
+	shading.id_pressed.emit(1)
+	assert_eq(got, [true], "checking Cast Shadows synchronizes the selection")
+	tb.sync_object_state(0, 0, false)
+	assert_true(tb._btn_shading.disabled, "nothing selected: disabled")
 
-	# Toggle the extended rows back on
-	tb._btn_split_rows.button_pressed = true
-	assert_true(tb._row3.visible, "Row 3 should be visible when toggled on")
-	assert_true(tb._row4.visible, "Row 4 should be visible when toggled on")
-	assert_not_null(tb._op_buttons.get("select_all"), "Select all button exists in Row 3")
-	assert_not_null(tb._op_buttons.get("merge_objects"), "Merge objects button exists in Row 4")
-	assert_not_null(tb._op_buttons.get("csg_union"), "CSG Union button exists in Row 4")
-	assert_not_null(tb._op_buttons.get("smooth_auto"), "Auto smooth button exists in Row 3")
-	assert_eq(received.size(), 2)
-	assert_false(received[0])
-	assert_true(received[1])
+func test_toolbar_snapping_lives_in_grid_settings():
+	var tb := PBToolbar.new()
+	add_child_autofree(tb)
+	var got: Array = []
+	tb.vertex_snap_toggled.connect(func(on: bool): got.append(["vsnap", on]))
+	tb.proportional_radius_changed.connect(func(r: float): got.append(["radius", r]))
+	tb.sync_snapping(true, false, 3.0)
+	assert_true(tb.grid_popup.controls[&"vertex_snap"].button_pressed, "sync reaches Grid Settings")
+	assert_eq(got, [], "without emitting")
+	tb.grid_popup.controls[&"vertex_snap"].button_pressed = false
+	tb.grid_popup.controls[&"proportional_radius"].value = 4.0
+	assert_eq(got, [["vsnap", false], ["radius", 4.0]], "Grid Settings edits reach the toolbar's signals")
+
 func test_toolbar_icons_present():
 	var tb := PBToolbar.new()
 	add_child_autofree(tb)
 
 	# Icons come from imported SVGs; after an editor import run they must be
 	# loaded (text fallbacks only exist for fresh checkouts).
-	for btn in [tb._btn_move, tb._btn_rotate, tb._btn_scale, tb._btn_object, tb._btn_vertex, tb._btn_edge, tb._btn_face]:
+	for btn in [tb._btn_menu, tb._btn_object, tb._btn_vertex, tb._btn_edge, tb._btn_face, tb._btn_space, tb._btn_select]:
 		assert_true(btn is Button, "Toolbar buttons must exist")
-		if tb._logo.icon != null:
+		if tb._btn_menu.icon != null:
 			assert_ne(btn.icon, null, "Toolbar buttons use SVG icons when icons are imported")
 
 func test_toolbar_editor_binding_modes():
@@ -304,22 +364,14 @@ func test_toolbar_editor_binding_modes():
 	assert_false(tb._btn_edge.button_pressed)
 	assert_true(tb._btn_face.button_pressed, "Face button should be pressed in FACE mode")
 
-func test_toolbar_editor_binding_tools_and_space():
+func test_toolbar_space_button_names_the_space_in_its_tooltip():
 	var tb := PBToolbar.new()
 	var ed := PBEditor.new()
 	add_child_autofree(tb)
-
 	tb.editor = ed
-	assert_true(tb._btn_move.button_pressed, "Default tool MOVE should be pressed")
-	assert_false(tb._btn_rotate.button_pressed)
-	assert_false(tb._btn_scale.button_pressed)
-
-	ed.tool_mode = PBEditor.ToolMode.ROTATE
-	assert_true(tb._btn_rotate.button_pressed, "Rotate should follow editor tool")
-	assert_false(tb._btn_move.button_pressed)
-
+	assert_true(tb._btn_space.tooltip_text.contains("Element"), "default space")
 	ed.orientation_space = PBEditor.OrientationSpace.WORLD
-	assert_true(tb._btn_space.text.contains("World"), "Space button should show current space")
+	assert_true(tb._btn_space.tooltip_text.contains("World"), "Space button names the current space")
 
 func test_toolbar_set_editing_active_disables_not_hides():
 	var tb := PBToolbar.new()
@@ -327,13 +379,11 @@ func test_toolbar_set_editing_active_disables_not_hides():
 
 	tb.set_editing_active(false)
 	assert_true(tb.visible, "The toolbar row is persistent — never hidden")
-	for btn in [tb._btn_move, tb._btn_rotate, tb._btn_scale, tb._btn_space,
-			tb._btn_object, tb._btn_vertex, tb._btn_edge, tb._btn_face]:
+	for btn in [tb._btn_space, tb._btn_object, tb._btn_vertex, tb._btn_edge, tb._btn_face]:
 		assert_true(btn.disabled, "Buttons must be disabled outside editing context")
 
 	tb.set_editing_active(true)
-	for btn in [tb._btn_move, tb._btn_rotate, tb._btn_scale, tb._btn_space,
-			tb._btn_object, tb._btn_vertex, tb._btn_edge, tb._btn_face]:
+	for btn in [tb._btn_space, tb._btn_object, tb._btn_vertex, tb._btn_edge, tb._btn_face]:
 		assert_false(btn.disabled, "Buttons must be enabled while editing")
 
 func test_editor_object_mode_persists_across_mesh_switch():
@@ -401,21 +451,6 @@ func test_toolbar_mode_button_signal():
 	assert_eq(received[0], PBEditor.SelectMode.VERTEX)
 	assert_eq(ed.select_mode, PBEditor.SelectMode.VERTEX,
 		"Editor mode should update when button pressed")
-
-func test_toolbar_tool_button_signal():
-	var tb := PBToolbar.new()
-	var ed := PBEditor.new()
-	add_child_autofree(tb)
-	tb.editor = ed
-
-	var received: Array = []
-	tb.tool_button_pressed.connect(func(t): received.append(t))
-
-	tb._btn_scale.emit_signal("pressed")
-	assert_eq(received.size(), 1)
-	assert_eq(received[0], PBEditor.ToolMode.SCALE)
-	assert_eq(ed.tool_mode, PBEditor.ToolMode.SCALE,
-		"Editor tool should update when tool button pressed")
 
 func test_toolbar_space_button_cycles():
 	var tb := PBToolbar.new()

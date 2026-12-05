@@ -39,9 +39,6 @@ func run(dr: ShowcaseDirector) -> void:
 	d.plugin.material_dock.set_thumbnail_size(64)
 	if d.plugin.mode_banner != null:
 		d.plugin.mode_banner.modulate.a = 0.0
-	await d.off(func():
-		if not d.plugin.toolbar._extended_visible:
-			await d.click_button("split", 10))
 	_build()
 	await d.frames(6)
 	d.snapshot_regions()

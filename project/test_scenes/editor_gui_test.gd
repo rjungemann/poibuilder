@@ -2128,54 +2128,40 @@ func _run() -> void:
 				osel.add_node(target_b)
 				await _frames(2)
 
-				# ── Export Dialog Test ──────────────────────────────────────────
-				if plugin.toolbar != null and plugin.toolbar._btn_export_more != null:
-					_pass("EXPORT: toolbar export button exists")
-					plugin.toolbar._btn_export_more.pressed.emit()
+				# ── Export Dialog Test (PoiBuilder menu) ───────────────────────
+				var pb_menu: PopupMenu = plugin.toolbar.menu_button().get_popup() if plugin.toolbar != null else null
+				if pb_menu != null and pb_menu.get_item_index(PBToolbar.MenuId.EXPORT) >= 0:
+					_pass("EXPORT: the PoiBuilder menu has Export…")
+					pb_menu.id_pressed.emit(PBToolbar.MenuId.EXPORT)
 					await _frames(2)
 					if plugin._export_dialog != null and plugin._export_dialog.visible:
-						_pass("EXPORT: export dialog opened upon toolbar button click")
+						_pass("EXPORT: export dialog opened from the menu")
 						plugin._export_dialog.hide()
 						await _frames(1)
 					else:
 						_fail("EXPORT: export dialog failed to open")
 				else:
-					_fail("EXPORT: toolbar export button not found")
-				# ── Toolbar Split Rows Test ────────────────────────────────────
-				if plugin.toolbar != null and plugin.toolbar._btn_split_rows != null:
-					_pass("TOOLBAR-SPLIT: split rows button exists")
-					if plugin.toolbar._row1.visible and plugin.toolbar._row2.visible:
-						_pass("TOOLBAR-SPLIT: two-row layout enabled by default (row1 & row2 visible, height=%.0f)" % plugin.toolbar.size.y)
-					else:
-						_fail("TOOLBAR-SPLIT: two-row layout should be default")
-					plugin.toolbar._btn_split_rows.button_pressed = true
-					await _frames(2)
-					if plugin.toolbar._row3.visible:
-						_pass("TOOLBAR-SPLIT: expanded to three rows (row3 visible)")
-					else:
-						_fail("TOOLBAR-SPLIT: failed to expand to three rows")
-					plugin.toolbar._btn_split_rows.button_pressed = false
-					await _frames(2)
-					if not plugin.toolbar._row3.visible and plugin.toolbar._row2.visible:
-						_pass("TOOLBAR-SPLIT: restored default two-row layout (row3 hidden)")
-					else:
-						_fail("TOOLBAR-SPLIT: failed to restore default two-row layout")
+					_fail("EXPORT: no Export… in the PoiBuilder menu")
+				# ── Toolbar: one row (v0.9.192+sketchy.4) ───────────────────────
+				if plugin.toolbar != null and plugin.toolbar._row != null:
+					var rows := 1 + int(plugin.toolbar._row.size.y > plugin.toolbar._btn_menu.size.y * 1.6)
+					_pass("TOOLBAR-ROW: %d row(s), %d controls, height=%.0f" % [rows, plugin.toolbar.get_item_count(), plugin.toolbar.size.y])
+					if plugin.toolbar.get_item_count() > 19:
+						_fail("TOOLBAR-ROW: more than 19 controls show (%d)" % plugin.toolbar.get_item_count())
 				else:
-					_fail("TOOLBAR-SPLIT: split rows button not found")
-				# ── Environment Presets Test ───────────────────────────────────
-				if plugin.toolbar != null and plugin.toolbar.env_button() != null:
-					_pass("ENV: toolbar environment presets button exists")
-					var env_btn: MenuButton = plugin.toolbar.env_button()
-					var popup: PopupMenu = env_btn.get_popup()
-					if popup != null and popup.item_count == 4:
-						_pass("ENV: environment popup has 4 presets (Dawn, Day, Dusk, Night)")
+					_fail("TOOLBAR-ROW: toolbar row not found")
+				# ── Environment Presets Test (PoiBuilder menu > Time of Day) ────
+				if plugin.toolbar != null and plugin.toolbar.env_menu() != null:
+					var popup: PopupMenu = plugin.toolbar.env_menu()
+					if popup.item_count == 4:
+						_pass("ENV: Time of Day has 4 presets (Dawn, Day, Dusk, Night)")
 						popup.id_pressed.emit(2) # Dusk
 						await _frames(5)
-						_pass("ENV: dusk preset selected via toolbar")
+						_pass("ENV: dusk preset selected via the menu")
 					else:
-						_fail("ENV: environment popup missing preset items")
+						_fail("ENV: Time of Day missing preset items")
 				else:
-					_fail("ENV: toolbar environment button not found")
+					_fail("ENV: Time of Day submenu not found")
 				# ── UV Editor Panel Test ───────────────────────────────────────
 				if plugin.uv_editor_panel != null:
 					_pass("UV-EDITOR: uv_editor_panel instance exists in plugin")

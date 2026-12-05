@@ -33,303 +33,294 @@ ICONS_SRC = REPO / "project" / "addons" / "poibuilder" / "icons"
 
 # Complete catalog of operations, modes, and tools with toolbar location metadata.
 OPS_CATALOG: dict[str, dict] = {
-    # ── Row 1 ────────────────────────────────────────────────────────────────
-    "split_rows": {
-        "label": "Extended Tools", "icon": "icon_split_rows.svg", "row": 1, "group": "header",
-        "row_name": "Row 1 · Header", "key": "—", "req": "Nothing (always enabled)",
-        "desc": "Shows or folds Rows 3 & 4 (extended tools). The state is remembered across sessions."
-    },
     "move": {
-        "label": "Move", "icon": "icon_move.svg", "row": 1, "group": "tools",
-        "row_name": "Row 1 · Tools", "key": "W", "req": "A selection",
-        "desc": "The plugin's own move tool: drag elements or the whole object on the gizmo axes."
+        "label": "Move", "icon": "icon_move.svg", "row": 1, "group": "engine",
+        "row_name": "Godot's 3D toolbar · Move / Rotate / Scale", "key": "W", "req": "A selection",
+        "desc": "Godot's Move tool (W): PoiBuilder follows it while editing — drag elements or the whole object on the gizmo axes."
     },
     "rotate": {
-        "label": "Rotate", "icon": "icon_rotate.svg", "row": 1, "group": "tools",
-        "row_name": "Row 1 · Tools", "key": "E", "req": "A selection",
+        "label": "Rotate", "icon": "icon_rotate.svg", "row": 1, "group": "engine",
+        "row_name": "Godot's 3D toolbar · Move / Rotate / Scale", "key": "E", "req": "A selection",
         "desc": "Rotate the selection around the gizmo rings; orientation space follows the Space button."
     },
     "scale": {
-        "label": "Scale", "icon": "icon_scale.svg", "row": 1, "group": "tools",
-        "row_name": "Row 1 · Tools", "key": "R", "req": "A selection",
+        "label": "Scale", "icon": "icon_scale.svg", "row": 1, "group": "engine",
+        "row_name": "Godot's 3D toolbar · Move / Rotate / Scale", "key": "R", "req": "A selection",
         "desc": "Axis handles scale freely; the CENTER square scales all axes together (Shift + center on faces insets)."
     },
     "env": {
-        "label": "Time of Day", "icon": "icon_env.svg", "row": 1, "group": "env",
-        "row_name": "Row 1 · Environment", "key": "—", "req": "Nothing (always enabled)",
+        "label": "Time of Day", "icon": "icon_env.svg", "row": 1, "group": "pbmenu",
+        "row_name": "PoiBuilder menu · Time of Day", "key": "—", "req": "Nothing (always enabled)",
         "desc": "Quick environment presets: Dawn, Day, Dusk, Night. Export stores the preset name."
     },
     "extrude": {
         "label": "Extrude", "icon": "icon_extrude.svg", "row": 1, "group": "ops",
-        "row_name": "Row 1 · Mesh Operations", "key": "Alt + E / Shift + Move", "req": "Face or edge selection",
+        "row_name": "Operations · Face and Edge modes", "key": "Alt + E / Shift + Move", "req": "Face or edge selection",
         "desc": "Extrudes selected faces along their normal; in edge mode it pulls edge fins. Shift+Move does it live."
     },
     "inset": {
         "label": "Inset", "icon": "icon_inset.svg", "row": 1, "group": "ops",
-        "row_name": "Row 1 · Mesh Operations", "key": "Alt + I / Shift + Scale", "req": "Face selection",
+        "row_name": "Operations · Face mode", "key": "Alt + I / Shift + Scale", "req": "Face selection",
         "desc": "Insets the selected faces (an outer border around a shrunken copy). Shift+Scale does it live."
     },
     "bevel": {
         "label": "Bevel", "icon": "icon_bevel.svg", "row": 1, "group": "ops",
-        "row_name": "Row 1 · Mesh Operations", "key": "Ctrl + B", "req": "Edge or face selection",
+        "row_name": "Operations · Face and Edge modes", "key": "Ctrl + B", "req": "Edge or face selection",
         "desc": "Chamfers or fillets selected edges (or face perimeters) with a live distance/segments modal."
     },
     "bridge": {
         "label": "Bridge", "icon": "icon_bridge.svg", "row": 1, "group": "ops",
-        "row_name": "Row 1 · Mesh Operations", "key": "Alt + B", "req": "2 open boundary edges",
+        "row_name": "Operations · Edge mode", "key": "Alt + B", "req": "2 open boundary edges",
         "desc": "Connects two open boundary edges with a face."
     },
     "connect": {
         "label": "Connect", "icon": "icon_connect.svg", "row": 1, "group": "ops",
-        "row_name": "Row 1 · Mesh Operations", "key": "Unbound (rebindable)", "req": "Edges or vertices",
+        "row_name": "Operations · Vertex and Edge modes; Face mode ⋮", "key": "Unbound (rebindable)", "req": "Edges or vertices",
         "desc": "Inserts an edge connecting edge midpoints (or selected vertices)."
     },
     "collapse": {
         "label": "Collapse", "icon": "icon_collapse.svg", "row": 1, "group": "ops",
-        "row_name": "Row 1 · Mesh Operations", "key": "Unbound (rebindable)", "req": "Vertices, edges, or faces",
+        "row_name": "Operations · Vertex and Edge modes; Face mode ⋮", "key": "Unbound (rebindable)", "req": "Vertices, edges, or faces",
         "desc": "Collapses the selected elements to a single point."
     },
     "fill_hole": {
         "label": "Fill Hole", "icon": "icon_fill_hole.svg", "row": 1, "group": "ops",
-        "row_name": "Row 1 · Mesh Operations", "key": "Unbound (rebindable)", "req": "An open boundary",
+        "row_name": "Operations · Vertex and Edge modes; Face mode ⋮", "key": "Unbound (rebindable)", "req": "An open boundary",
         "desc": "Caps open boundary loops with a new face."
     },
     "knife": {
         "label": "Knife", "icon": "icon_knife.svg", "row": 1, "group": "ops",
-        "row_name": "Row 1 · Mesh Operations", "key": "Unbound (rebindable)", "req": "A face to cut",
+        "row_name": "Operations · Vertex and Edge modes; Face mode ⋮", "key": "Unbound (rebindable)", "req": "A face to cut",
         "desc": "Cuts faces by placing vertices; Enter completes the cut."
     },
     "loopcut": {
         "label": "Loop Cut", "icon": "icon_loop_cut.svg", "row": 1, "group": "ops",
-        "row_name": "Row 1 · Mesh Operations", "key": "Unbound (rebindable)", "req": "An edge crossing a quad ring",
+        "row_name": "Operations · Edge mode", "key": "Unbound (rebindable)", "req": "An edge crossing a quad ring",
         "desc": "Inserts an edge loop through the ring of quads crossed by the selected edge."
     },
     "merge": {
         "label": "Merge", "icon": "icon_merge.svg", "row": 1, "group": "ops",
-        "row_name": "Row 1 · Mesh Operations", "key": "Unbound (rebindable)", "req": "Edge-adjacent faces",
+        "row_name": "Operations · Face mode", "key": "Unbound (rebindable)", "req": "Edge-adjacent faces",
         "desc": "Merges edge-adjacent selected faces into one n-gon."
     },
     "subdivide": {
         "label": "Subdiv", "icon": "icon_subdivide.svg", "row": 1, "group": "ops",
-        "row_name": "Row 1 · Mesh Operations", "key": "Unbound (rebindable)", "req": "Quad faces",
+        "row_name": "Operations · Face mode", "key": "Unbound (rebindable)", "req": "Quad faces",
         "desc": "Subdivides the selected quads into four."
     },
     "weld": {
         "label": "Weld", "icon": "icon_weld.svg", "row": 1, "group": "ops",
-        "row_name": "Row 1 · Mesh Operations", "key": "Unbound (rebindable)", "req": "2+ vertices",
+        "row_name": "Operations · Vertex mode", "key": "Unbound (rebindable)", "req": "2+ vertices",
         "desc": "Welds the selected vertices together at their centroid."
     },
     "detach": {
         "label": "Detach", "icon": "icon_detach.svg", "row": 1, "group": "ops",
-        "row_name": "Row 1 · Mesh Operations", "key": "Unbound (rebindable)", "req": "Face selection",
+        "row_name": "Operations · Face mode", "key": "Unbound (rebindable)", "req": "Face selection",
         "desc": "Detaches the selected faces into a new PBMesh node."
     },
     "delete": {
         "label": "Del", "icon": "icon_delete.svg", "row": 1, "group": "ops",
-        "row_name": "Row 1 · Mesh Operations", "key": "Unbound (rebindable)", "req": "Face selection",
+        "row_name": "Operations · Face mode", "key": "Unbound (rebindable)", "req": "Face selection",
         "desc": "Deletes the selected faces."
     },
-    # ── Row 2 ────────────────────────────────────────────────────────────────
     "object": {
         "label": "Object", "icon": "icon_object.svg", "row": 2, "group": "modes",
-        "row_name": "Row 2 · Selection Modes", "key": "Unbound (rebindable)", "req": "Nothing",
+        "row_name": "Toolbar · Selection Modes", "key": "Unbound (rebindable)", "req": "Nothing",
         "desc": "Object mode: whole-object transforms; clicking selects other nodes natively."
     },
     "vertex": {
         "label": "Vertex", "icon": "icon_vertex.svg", "row": 2, "group": "modes",
-        "row_name": "Row 2 · Selection Modes", "key": "H", "req": "A PBMesh",
+        "row_name": "Toolbar · Selection Modes", "key": "H", "req": "A PBMesh",
         "desc": "Vertex mode: pick and move shared vertices; hold V to snap to nearby mesh vertices."
     },
     "edge": {
         "label": "Edge", "icon": "icon_edge.svg", "row": 2, "group": "modes",
-        "row_name": "Row 2 · Selection Modes", "key": "J", "req": "A PBMesh",
+        "row_name": "Toolbar · Selection Modes", "key": "J", "req": "A PBMesh",
         "desc": "Edge mode: pick and move edges; Alt-click walks a loop, Shift-Alt-click a ring."
     },
     "face": {
         "label": "Face", "icon": "icon_face.svg", "row": 2, "group": "modes",
-        "row_name": "Row 2 · Selection Modes", "key": "K", "req": "A PBMesh",
+        "row_name": "Toolbar · Selection Modes", "key": "K", "req": "A PBMesh",
         "desc": "Face mode: pick and move faces; Shift+Move extrudes and Shift+Scale insets live."
     },
     "texture": {
         "label": "Texture", "icon": "icon_texture_mode.svg", "row": 2, "group": "modes",
-        "row_name": "Row 2 · Selection Modes", "key": "6", "req": "Face selection",
+        "row_name": "Toolbar · Selection Modes", "key": "6", "req": "Face selection",
         "desc": "Texture/material mode: transform UVs directly on the 3D geometry."
     },
     "space": {
         "label": "Space", "icon": "icon_space.svg", "row": 2, "group": "space",
-        "row_name": "Row 2 · Orientation", "key": "X", "req": "Nothing",
+        "row_name": "Toolbar · Gizmo Space", "key": "X", "req": "Nothing",
         "desc": "Cycles the gizmo orientation space: Element, Object, World."
     },
     "new_shape": {
         "label": "New Shape", "icon": "icon_new_shape.svg", "row": 2, "group": "shapes",
-        "row_name": "Row 2 · Shapes", "key": "—", "req": "Nothing (always enabled)",
+        "row_name": "Toolbar · New Shape", "key": "—", "req": "Nothing (always enabled)",
         "desc": "Arms primitive creation: drag the base on any surface, set the height, click to confirm."
     },
     "ngon": {
-        "label": "N-Gon", "icon": "icon_ngon.svg", "row": 2, "group": "shapes",
-        "row_name": "Row 2 · Shapes", "key": "—", "req": "Nothing (always enabled)",
+        "label": "N-Gon", "icon": "icon_ngon.svg", "row": 2, "group": "shapemenu",
+        "row_name": "New Shape menu · Ngon", "key": "—", "req": "Nothing (always enabled)",
         "desc": "Draws a custom polygon, then extrudes it into 3D (Enter sizes the height)."
     },
     "edit_params": {
         "label": "Edit Params", "icon": "icon_edit_params.svg", "row": 2, "group": "shapes",
-        "row_name": "Row 2 · Shapes", "key": "—", "req": "A pristine factory shape",
+        "row_name": "Toolbar · beside New Shape (unedited shapes)", "key": "—", "req": "A pristine factory shape",
         "desc": "Re-opens the creation parameters of the selected shape (until it is hand-edited)."
     },
     "materials": {
-        "label": "Material & UV", "icon": "icon_materials.svg", "row": 2, "group": "docks",
-        "row_name": "Row 2 · Docks", "key": "—", "req": "Nothing",
+        "label": "Material & UV", "icon": "icon_materials.svg", "row": 2, "group": "pbmenu",
+        "row_name": "PoiBuilder menu · PoiBuilder Dock", "key": "—", "req": "Nothing",
         "desc": "Focuses the Material & UV dock: palette, splat painting, stamps, sprites, shape placement, particles."
     },
     "uv": {
-        "label": "UV", "icon": "icon_uv_unwrap.svg", "row": 2, "group": "docks",
-        "row_name": "Row 2 · Docks", "key": "—", "req": "A PBMesh",
+        "label": "UV", "icon": "icon_uv_unwrap.svg", "row": 2, "group": "pbmenu",
+        "row_name": "PoiBuilder menu · UV Editor (also Texture mode)", "key": "—", "req": "A PBMesh",
         "desc": "Opens the dedicated 2D UV editor panel in the bottom dock."
     },
     "panel": {
-        "label": "Panel", "icon": "icon_panel.svg", "row": 2, "group": "docks",
-        "row_name": "Row 2 · Docks", "key": "—", "req": "Nothing",
+        "label": "Panel", "icon": "icon_panel.svg", "row": 2, "group": "pbmenu",
+        "row_name": "PoiBuilder menu · Overlay Panel", "key": "—", "req": "Nothing",
         "desc": "Pins the floating overlay panel on (it otherwise auto-hides when nothing is selected)."
     },
     "recover": {
-        "label": "Reset Panel", "icon": "icon_panel_reset.svg", "row": 2, "group": "docks",
-        "row_name": "Row 2 · Docks", "key": "—", "req": "Nothing",
+        "label": "Reset Panel", "icon": "icon_panel_reset.svg", "row": 2, "group": "pbmenu",
+        "row_name": "PoiBuilder menu · Reset Panel Position", "key": "—", "req": "Nothing",
         "desc": "Recovers the floating overlay panel: docks it back to the bottom-left corner, pins it on and expands it (for when it was dragged off-screen or collapsed)."
     },
     "settings": {
-        "label": "Settings", "icon": "icon_settings.svg", "row": 2, "group": "docks",
-        "row_name": "Row 2 · Docks", "key": "—", "req": "Nothing",
+        "label": "Settings", "icon": "icon_settings.svg", "row": 2, "group": "pbmenu",
+        "row_name": "PoiBuilder menu · Display Settings", "key": "—", "req": "Nothing",
         "desc": "Display settings: grid, wireframe, selection and hover opacity."
     },
     "export": {
-        "label": "Export...", "icon": "icon_export.svg", "row": 2, "group": "exportgrp",
-        "row_name": "Row 2 · Export", "key": "—", "req": "Nothing (always enabled)",
+        "label": "Export...", "icon": "icon_export.svg", "row": 2, "group": "pbmenu",
+        "row_name": "PoiBuilder menu · Export…", "key": "—", "req": "Nothing (always enabled)",
         "desc": "Opens the export dialog: PBM (the retro .pbm map, default) or GLB — modern bake (lightmap-ready) or retro baked (vertex-lit) — with the bake options."
     },
     "docs": {
-        "label": "Docs", "icon": "icon_docs.svg", "row": 2, "group": "exportgrp",
-        "row_name": "Row 2 · Export", "key": "—", "req": "Nothing (always enabled)",
+        "label": "Docs", "icon": "icon_docs.svg", "row": 2, "group": "pbmenu",
+        "row_name": "PoiBuilder menu · Documentation", "key": "—", "req": "Nothing (always enabled)",
         "desc": "Opens the bundled offline documentation (the site you are reading)."
     },
-    # ── Row 3 ────────────────────────────────────────────────────────────────
     "grid": {
         "label": "Grid", "icon": "icon_grid.svg", "row": 3, "group": "grid",
-        "row_name": "Row 3 · Grid", "key": "= / - subdiv · [ / ] elevation · Y snap · G draw-on-grid", "req": "Nothing (always enabled)",
+        "row_name": "Toolbar · Snap (Grid Settings)", "key": "= / - subdiv · [ / ] elevation · Y snap · G draw-on-grid", "req": "Nothing (always enabled)",
         "desc": "Opens the grid & snapping settings; the readout beside it shows the current snap step."
     },
     "select_all": {
         "label": "All", "icon": "icon_select_all.svg", "row": 3, "group": "selection",
-        "row_name": "Row 3 · Selection Suite", "key": "Unbound (rebindable)", "req": "An element mode",
+        "row_name": "Select menu", "key": "Unbound (rebindable)", "req": "An element mode",
         "desc": "Selects all elements of the current mode."
     },
     "invert_selection": {
         "label": "Invert", "icon": "icon_invert_selection.svg", "row": 3, "group": "selection",
-        "row_name": "Row 3 · Selection Suite", "key": "Ctrl + I", "req": "A selection",
+        "row_name": "Select menu", "key": "Ctrl + I", "req": "A selection",
         "desc": "Inverts the element selection."
     },
     "grow_selection": {
         "label": "Grow", "icon": "icon_grow_selection.svg", "row": 3, "group": "selection",
-        "row_name": "Row 3 · Selection Suite", "key": "Alt + G", "req": "A selection",
+        "row_name": "Select menu", "key": "Alt + G", "req": "A selection",
         "desc": "Grows the selection by one ring of adjacent elements."
     },
     "shrink_selection": {
         "label": "Shrink", "icon": "icon_shrink_selection.svg", "row": 3, "group": "selection",
-        "row_name": "Row 3 · Selection Suite", "key": "Shift + Alt + G", "req": "A selection",
+        "row_name": "Select menu", "key": "Shift + Alt + G", "req": "A selection",
         "desc": "Shrinks the selection to its boundary."
     },
     "select_coplanar": {
         "label": "Coplanar", "icon": "icon_select_coplanar.svg", "row": 3, "group": "selection",
-        "row_name": "Row 3 · Selection Suite", "key": "Alt + C", "req": "Face selection",
+        "row_name": "Select menu", "key": "Alt + C", "req": "Face selection",
         "desc": "Selects all adjacent coplanar faces."
     },
     "select_similar": {
         "label": "Similar", "icon": "icon_select_similar.svg", "row": 3, "group": "selection",
-        "row_name": "Row 3 · Selection Suite", "key": "Unbound (rebindable)", "req": "Face selection",
+        "row_name": "Select menu", "key": "Unbound (rebindable)", "req": "Face selection",
         "desc": "Selects faces with matching material."
     },
     "select_boundary": {
         "label": "Boundary", "icon": "icon_select_boundary.svg", "row": 3, "group": "selection",
-        "row_name": "Row 3 · Selection Suite", "key": "Unbound (rebindable)", "req": "A PBMesh",
+        "row_name": "Select menu", "key": "Unbound (rebindable)", "req": "A PBMesh",
         "desc": "Selects the open boundary edges."
     },
     "face_loop": {
         "label": "Loop", "icon": "icon_face_loop.svg", "row": 3, "group": "selection",
-        "row_name": "Row 3 · Selection Suite", "key": "Alt + L", "req": "Face selection",
+        "row_name": "Select menu", "key": "Alt + L", "req": "Face selection",
         "desc": "Selects the quad strip face loop through the selection."
     },
     "face_ring": {
         "label": "Ring", "icon": "icon_face_ring.svg", "row": 3, "group": "selection",
-        "row_name": "Row 3 · Selection Suite", "key": "Alt + R", "req": "Face selection",
+        "row_name": "Select menu", "key": "Alt + R", "req": "Face selection",
         "desc": "Selects the perpendicular quad face ring."
     },
     "smooth_auto": {
-        "label": "Auto Smooth", "icon": "icon_auto_smooth.svg", "row": 3, "group": "selection",
-        "row_name": "Row 3 · Selection Suite", "key": "Unbound (rebindable)", "req": "A PBMesh",
+        "label": "Auto Smooth", "icon": "icon_auto_smooth.svg", "row": 3, "group": "objtools",
+        "row_name": "Operations · Object mode", "key": "Unbound (rebindable)", "req": "A PBMesh",
         "desc": "Auto-smooths faces by dihedral angle (45°)."
     },
     "obj_lit": {
         "label": "Lit", "icon": "icon_lit.svg", "row": 3, "group": "state",
-        "row_name": "Row 3 · Object State", "key": "Unbound (rebindable)", "req": "Selected objects",
+        "row_name": "Shading menu · Object mode", "key": "Unbound (rebindable)", "req": "Selected objects",
         "desc": "Shading on/off for every selected object. Mixed selections render unchecked; checking synchronizes all of them."
     },
     "obj_shadow": {
         "label": "Cast Shadows", "icon": "icon_shadow.svg", "row": 3, "group": "state",
-        "row_name": "Row 3 · Object State", "key": "Unbound (rebindable)", "req": "Selected objects",
+        "row_name": "Shading menu · Object mode", "key": "Unbound (rebindable)", "req": "Selected objects",
         "desc": "Shadow casting on/off for every selected object. Same mixed-checkbox semantics as Lit."
     },
-    # ── Row 4 ────────────────────────────────────────────────────────────────
     "vertex_snap": {
         "label": "V-Snap", "icon": None, "row": 4, "group": "snap",
-        "row_name": "Row 4 · Snapping", "key": "Hold V (toggle available)", "req": "A drag",
+        "row_name": "Grid Settings · Element snapping", "key": "Hold V (toggle available)", "req": "A drag",
         "desc": "Snaps dragged elements to the nearest mesh vertex (or hold V during a drag)."
     },
     "proportional": {
         "label": "Soft", "icon": None, "row": 4, "group": "snap",
-        "row_name": "Row 4 · Snapping", "key": "Unbound (rebindable)", "req": "A selection",
+        "row_name": "Grid Settings · Element snapping", "key": "Unbound (rebindable)", "req": "A selection",
         "desc": "Proportional editing: a move also drags nearby unselected vertices with a smooth falloff (radius beside the toggle)."
     },
     "merge_objects": {
         "label": "Merge Objs", "icon": "icon_merge_objects.svg", "row": 4, "group": "objtools",
-        "row_name": "Row 4 · Object Tools", "key": "Unbound (rebindable)", "req": "2+ selected PBMeshes",
+        "row_name": "Operations · Object mode", "key": "Unbound (rebindable)", "req": "2+ selected PBMeshes",
         "desc": "Merges the selected PBMesh nodes into one."
     },
     "mirror": {
         "label": "Mirror", "icon": "icon_mirror.svg", "row": 4, "group": "objtools",
-        "row_name": "Row 4 · Object Tools", "key": "Unbound (rebindable)", "req": "A PBMesh",
+        "row_name": "Operations · Object mode", "key": "Unbound (rebindable)", "req": "A PBMesh",
         "desc": "Mirrors the object's geometry across local X (winding corrected)."
     },
     "center_pivot": {
         "label": "Center Pivot", "icon": "icon_center_pivot.svg", "row": 4, "group": "objtools",
-        "row_name": "Row 4 · Object Tools", "key": "Unbound (rebindable)", "req": "A PBMesh",
+        "row_name": "Operations · Object mode", "key": "Unbound (rebindable)", "req": "A PBMesh",
         "desc": "Moves the pivot to the bounding-box center: the geometry stays put, the node origin moves (works in Object mode)."
     },
     "freeze_transform": {
         "label": "Freeze Xform", "icon": "icon_freeze_transform.svg", "row": 4, "group": "objtools",
-        "row_name": "Row 4 · Object Tools", "key": "Unbound (rebindable)", "req": "A transformed PBMesh",
+        "row_name": "Operations · Object mode", "key": "Unbound (rebindable)", "req": "A transformed PBMesh",
         "desc": "Bakes the node transform into vertex positions and resets the transform to identity."
     },
     "poibuilderize": {
         "label": "Poibuilderize", "icon": "icon_poibuilderize.svg", "row": 4, "group": "objtools",
-        "row_name": "Row 4 · Object Tools", "key": "Unbound (rebindable)", "req": "A MeshInstance3D or CSG node",
+        "row_name": "Operations · Object mode", "key": "Unbound (rebindable)", "req": "A MeshInstance3D or CSG node",
         "desc": "Converts any MeshInstance3D or CSG shape (including CSGCombiner3D) into an editable PBMesh."
     },
     "csg_union": {
         "label": "CSG Union", "icon": "icon_csg_union.svg", "row": 4, "group": "csg",
-        "row_name": "Row 4 · CSG Booleans", "key": "Unbound (rebindable)", "req": "2+ selected meshes",
+        "row_name": "CSG menu · Object mode", "key": "Unbound (rebindable)", "req": "2+ selected meshes",
         "desc": "Solid union of the selected meshes (select target first, cutter last)."
     },
     "csg_subtract": {
         "label": "CSG Subtract", "icon": "icon_csg_subtract.svg", "row": 4, "group": "csg",
-        "row_name": "Row 4 · CSG Booleans", "key": "Unbound (rebindable)", "req": "Target + cutter selected",
+        "row_name": "CSG menu · Object mode", "key": "Unbound (rebindable)", "req": "Target + cutter selected",
         "desc": "Subtracts the LAST-selected mesh from the FIRST-selected mesh."
     },
     "csg_intersect": {
         "label": "CSG Intersect", "icon": "icon_csg_intersect.svg", "row": 4, "group": "csg",
-        "row_name": "Row 4 · CSG Booleans", "key": "Unbound (rebindable)", "req": "2+ selected meshes",
+        "row_name": "CSG menu · Object mode", "key": "Unbound (rebindable)", "req": "2+ selected meshes",
         "desc": "Solid intersection of the selected meshes."
     },
     "trim_walls": {
-        "label": "Trim Walls", "icon": "icon_trim_walls.svg", "row": 4, "group": "trimwalls",
-        "row_name": "Row 4 · Trim Walls", "key": "Enter applies · Esc cancels", "req": "Wall faces to click",
+        "label": "Trim Walls", "icon": "icon_trim_walls.svg", "row": 4, "group": "shapemenu",
+        "row_name": "New Shape menu · Trim Walls", "key": "Enter applies · Esc cancels", "req": "Wall faces to click",
         "desc": "Click wall faces to sweep mitred trim along them (teal hover, amber chosen)."
     },
 }
@@ -338,10 +329,27 @@ OPS_CATALOG: dict[str, dict] = {
 # (op_id, icon-or-None, short label) — text-only toolbar buttons carry None
 # and render as their label in the locator strips.
 GROUP_BUTTON_LISTS: dict[str, list] = {
-    "header": [("split_rows", "icon_split_rows.svg", "Extended Tools")],
-    "tools": [
+    "engine": [
         ("move", "icon_move.svg", "Move"), ("rotate", "icon_rotate.svg", "Rotate"),
         ("scale", "icon_scale.svg", "Scale"),
+    ],
+    "pbmenu": [
+        ("materials", "icon_materials.svg", "PoiBuilder Dock"), ("uv", "icon_uv_unwrap.svg", "UV Editor"),
+        ("panel", "icon_panel.svg", "Overlay Panel"), ("recover", "icon_panel_reset.svg", "Reset Panel Position"),
+        ("settings", "icon_settings.svg", "Display Settings"), ("env", "icon_env.svg", "Time of Day"),
+        ("export", "icon_export.svg", "Export..."), ("docs", "icon_docs.svg", "Documentation"),
+    ],
+    "modes": [
+        ("object", "icon_object.svg", "Object"), ("vertex", "icon_vertex.svg", "Vertex"),
+        ("edge", "icon_edge.svg", "Edge"), ("face", "icon_face.svg", "Face"),
+        ("texture", "icon_texture_mode.svg", "Texture"),
+    ],
+    "space": [("space", "icon_space.svg", "Space")],
+    "shapes": [
+        ("new_shape", "icon_new_shape.svg", "New Shape"), ("edit_params", "icon_edit_params.svg", "Edit Params"),
+    ],
+    "shapemenu": [
+        ("ngon", "icon_ngon.svg", "Ngon"), ("trim_walls", "icon_trim_walls.svg", "Trim Walls"),
     ],
     "ops": [
         ("extrude", "icon_extrude.svg", "Extrude"), ("inset", "icon_inset.svg", "Inset"),
@@ -352,45 +360,25 @@ GROUP_BUTTON_LISTS: dict[str, list] = {
         ("subdivide", "icon_subdivide.svg", "Subdiv"), ("weld", "icon_weld.svg", "Weld"),
         ("detach", "icon_detach.svg", "Detach"), ("delete", "icon_delete.svg", "Del"),
     ],
-    "env": [("env", "icon_env.svg", "Time of Day")],
-    "modes": [
-        ("object", "icon_object.svg", "Object"), ("vertex", "icon_vertex.svg", "Vertex"),
-        ("edge", "icon_edge.svg", "Edge"), ("face", "icon_face.svg", "Face"),
-        ("texture", "icon_texture_mode.svg", "Texture"),
+    "objtools": [
+        ("merge_objects", "icon_merge_objects.svg", "Merge Objs"), ("mirror", "icon_mirror.svg", "Mirror"),
+        ("center_pivot", "icon_center_pivot.svg", "Center Pivot"), ("freeze_transform", "icon_freeze_transform.svg", "Freeze Xform"),
+        ("smooth_auto", "icon_auto_smooth.svg", "Auto Smooth"), ("poibuilderize", "icon_poibuilderize.svg", "Poibuilderize"),
     ],
-    "space": [("space", "icon_space.svg", "Element")],
-    "shapes": [
-        ("new_shape", "icon_new_shape.svg", "New Shape"), ("ngon", "icon_ngon.svg", "N-Gon"),
-        ("edit_params", "icon_edit_params.svg", "Edit Params"),
+    "csg": [
+        ("csg_union", "icon_csg_union.svg", "Union"), ("csg_subtract", "icon_csg_subtract.svg", "Subtract"),
+        ("csg_intersect", "icon_csg_intersect.svg", "Intersect"),
     ],
-    "docks": [
-        ("materials", "icon_materials.svg", "Material & UV"), ("uv", "icon_uv_unwrap.svg", "UV"),
-        ("panel", "icon_panel.svg", "Panel"), ("recover", "icon_panel_reset.svg", "Reset Panel"),
-        ("settings", "icon_settings.svg", "Settings"),
-    ],
-    "exportgrp": [
-        ("export", "icon_export.svg", "Export..."), ("docs", "icon_docs.svg", "Docs"),
-    ],
-    "grid": [("grid", "icon_grid.svg", "Grid")],
+    "state": [("obj_lit", "icon_lit.svg", "Lit"), ("obj_shadow", "icon_shadow.svg", "Cast Shadows")],
     "selection": [
         ("select_all", "icon_select_all.svg", "All"), ("invert_selection", "icon_invert_selection.svg", "Invert"),
         ("grow_selection", "icon_grow_selection.svg", "Grow"), ("shrink_selection", "icon_shrink_selection.svg", "Shrink"),
         ("select_coplanar", "icon_select_coplanar.svg", "Coplanar"), ("select_similar", "icon_select_similar.svg", "Similar"),
         ("select_boundary", "icon_select_boundary.svg", "Boundary"), ("face_loop", "icon_face_loop.svg", "Loop"),
-        ("face_ring", "icon_face_ring.svg", "Ring"), ("smooth_auto", "icon_auto_smooth.svg", "Auto Smooth"),
+        ("face_ring", "icon_face_ring.svg", "Ring"),
     ],
-    "state": [("obj_lit", "icon_lit.svg", "Lit"), ("obj_shadow", "icon_shadow.svg", "Cast Shadows")],
-    "snap": [("vertex_snap", None, "V-Snap"), ("proportional", None, "Soft")],
-    "objtools": [
-        ("merge_objects", "icon_merge_objects.svg", "Merge Objs"), ("mirror", "icon_mirror.svg", "Mirror"),
-        ("center_pivot", "icon_center_pivot.svg", "Center Pivot"), ("freeze_transform", "icon_freeze_transform.svg", "Freeze Xform"),
-        ("poibuilderize", "icon_poibuilderize.svg", "Poibuilderize"),
-    ],
-    "csg": [
-        ("csg_union", "icon_csg_union.svg", "CSG Union"), ("csg_subtract", "icon_csg_subtract.svg", "CSG Subtract"),
-        ("csg_intersect", "icon_csg_intersect.svg", "CSG Intersect"),
-    ],
-    "trimwalls": [("trim_walls", "icon_trim_walls.svg", "Trim Walls")],
+    "grid": [("grid", "icon_grid.svg", "Grid")],
+    "snap": [("vertex_snap", None, "Vertex Snap"), ("proportional", None, "Soft Selection")],
 }
 
 # Legacy row strips (kept for any catalog entry without a group).

@@ -600,6 +600,14 @@ func open_export_dialog() -> bool:
 ## the item, falling back to the plugin's entry point if the popup row cannot be
 ## hit. Verified against the scene meta the preset applier writes.
 func env_preset(name: String, settle := 14) -> void:
+	# Time of Day became a submenu of the PoiBuilder menu (v0.9.192+sketchy.4)
+	# and the scripted pick below has not been rewritten for a submenu yet:
+	# apply the preset directly and flag it like any other missed gesture.
+	if not "_btn_env" in plugin.toolbar:
+		fallback("env preset '%s': Time of Day is a PoiBuilder menu submenu now; applied directly" % name)
+		plugin.call("_on_env_preset_requested", name)
+		await frames(settle)
+		return
 	var menu: MenuButton = plugin.toolbar._btn_env
 	var wanted := name.to_lower()
 	await click(menu.get_global_rect().get_center(), 10)
@@ -973,23 +981,56 @@ func toolbar_button(name: String) -> Button:
 	if ops.has(name):
 		return ops[name]
 	var map := {
-		"move": tb._btn_move, "rotate": tb._btn_rotate, "scale": tb._btn_scale,
+		"menu": tb._btn_menu,
 		"object": tb._btn_object, "vertex": tb._btn_vertex,
 		"edge": tb._btn_edge, "face": tb._btn_face, "texture": tb._btn_texture,
 		"space": tb._btn_space,
-		"new_shape": tb._btn_new_shape, "ngon": tb._btn_ngon,
-		"edit_params": tb._btn_edit_params, "overlay": tb._btn_overlay,
-		"recover": tb._btn_recover_overlay, "materials": tb._btn_materials,
-		"settings": tb._btn_settings, "env": tb._btn_env,
-		"export": tb._btn_export_more, "grid": tb._btn_grid_panel,
-		"uv": tb._btn_uv_editor, "docs": tb._btn_docs,
-		"trim_walls": tb._btn_trim_walls, "split": tb._btn_split_rows,
+		"new_shape": tb._btn_new_shape, "edit_params": tb._btn_edit_params,
+		"grid": tb._btn_grid_panel, "uv": tb._btn_uv_editor,
+		"select": tb._btn_select, "csg": tb._btn_csg, "shading": tb._btn_shading,
+		"more": tb._btn_more,
 	}
 	return map.get(name, null)
+
+## Toolbar actions with no button of their own since the one-row toolbar
+## (v0.9.192+sketchy.4): Move/Rotate/Scale are the engine's buttons, the rest
+## are menu items (PoiBuilder, New Shape, Select, CSG, ⋮) or ops the current
+## mode does not show. Scripted menu-item clicks are not written yet, so the
+## showcase triggers these directly and flags each as a missed gesture.
+func _toolbar_action(name: String) -> bool:
+	var tb = plugin.toolbar
+	match name:
+		"move":
+			plugin.editor.tool_mode = PBEditor.ToolMode.MOVE
+		"rotate":
+			plugin.editor.tool_mode = PBEditor.ToolMode.ROTATE
+		"scale":
+			plugin.editor.tool_mode = PBEditor.ToolMode.SCALE
+		"materials":
+			tb.materials_dock_requested.emit()
+		"export":
+			tb.export_requested.emit()
+		"docs":
+			tb.docs_requested.emit()
+		"ngon":
+			tb.shape_requested.emit(&"ngon")
+		"trim_walls":
+			tb.trim_walls_requested.emit()
+		"split":
+			pass  # one row: nothing to unfold
+		_:
+			if not tb._op_buttons.has(name):
+				return false
+			tb.operation_requested.emit(name)
+	return true
 
 ## Click a toolbar control for real (the button visibly presses).
 func click_button(name: String, settle := 10) -> bool:
 	var b := toolbar_button(name)
+	if (b == null or not b.is_visible_in_tree()) and _toolbar_action(name):
+		fallback("toolbar '%s' has no visible button (menu item or another mode's op); triggered directly" % name)
+		await frames(settle)
+		return true
 	if b == null:
 		_check(false, "toolbar button '%s' exists" % name)
 		return false
