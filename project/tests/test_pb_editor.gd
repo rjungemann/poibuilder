@@ -226,7 +226,9 @@ func test_toolbar_initial_state():
 	assert_not_null(tb._op_buttons.get("collapse_elements"), "Collapse op button should exist")
 	assert_not_null(tb._op_buttons.get("fill_hole"), "Fill hole op button should exist")
 	assert_not_null(tb._btn_split_rows, "Split rows button should exist")
-	assert_true(tb._logo is TextureRect, "Toolbar should lead with the PoiBuilder logo")
+	assert_true(tb._logo is Button, "Toolbar should lead with the PoiBuilder logo (a flat button, padded like the rows below)")
+	assert_eq(tb._logo.button_mask, 0, "the logo takes no clicks")
+	assert_true(tb._logo.tooltip_text.begins_with("PoiBuilder v"), "its tooltip names the version")
 	assert_eq(tb._row1.get_child(0), tb._logo, "First item in Row 1 must be logo")
 	assert_eq(tb._row1.get_child(1), tb._btn_split_rows, "Split button must be on the left right next to logo")
 	assert_eq(tb._btn_space.text, "Element", "Space button shows the current space")
@@ -270,7 +272,7 @@ func test_toolbar_icons_present():
 	# loaded (text fallbacks only exist for fresh checkouts).
 	for btn in [tb._btn_move, tb._btn_rotate, tb._btn_scale, tb._btn_object, tb._btn_vertex, tb._btn_edge, tb._btn_face]:
 		assert_true(btn is Button, "Toolbar buttons must exist")
-		if tb._logo.texture != null:
+		if tb._logo.icon != null:
 			assert_ne(btn.icon, null, "Toolbar buttons use SVG icons when icons are imported")
 
 func test_toolbar_editor_binding_modes():

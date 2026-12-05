@@ -107,7 +107,7 @@ var _spin_prop_radius: SpinBox
 signal vertex_snap_toggled(pressed: bool)
 signal proportional_toggled(pressed: bool)
 signal proportional_radius_changed(radius: float)
-var _logo: TextureRect
+var _logo: Button
 var _btn_move: Button
 var _btn_rotate: Button
 var _btn_scale: Button
@@ -146,6 +146,7 @@ var _sep_shapes: VSeparator
 var _sep_overlay: VSeparator
 var _sep_docks: VSeparator
 var _sep_export: VSeparator
+var _sep_env: VSeparator
 var _sep_row3_obj: VSeparator
 var _sep_row3_csg: VSeparator
 var _sep_row3_smooth: VSeparator
@@ -203,14 +204,18 @@ func _build_ui() -> void:
 	_row4.visible = true
 	add_child(_row4)
 
-	# Header: Logo + Split Rows button (placed on the left so it's never cut off)
-	_logo = TextureRect.new()
+	# Header: Logo + Split Rows button (placed on the left so it's never cut off).
+	# The logo is a flat button that takes no clicks rather than a bare
+	# TextureRect: a button's padding lines it up with the first button of
+	# every other row (the TextureRect sat flush against the edge, further
+	# left than the rows below it).
+	_logo = Button.new()
 	_logo.name = "Logo"
-	_logo.texture = _load_icon("pb_logo.svg")
-	_logo.custom_minimum_size = Vector2(18, 18) * PBIcons.editor_scale()
-	_logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_logo.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_logo.tooltip_text = "PoiBuilder"
+	_logo.icon = _load_icon("pb_logo.svg")
+	_logo.flat = true
+	_logo.focus_mode = Control.FOCUS_NONE
+	_logo.button_mask = 0
+	_logo.tooltip_text = "PoiBuilder v%s" % PBEditor.PLUGIN_VERSION
 
 	_btn_split_rows = Button.new()
 	_btn_split_rows.name = "SplitRowsToggle"
@@ -268,6 +273,8 @@ func _build_ui() -> void:
 	_lbl_grid_state.name = "GridState"
 	_lbl_grid_state.text = "0.2m"
 	_lbl_grid_state.tooltip_text = "Current snap step (unit / subdivisions) — elevation shown when nonzero"
+	# A Label ignores the mouse by default, which kept this tooltip from ever showing.
+	_lbl_grid_state.mouse_filter = Control.MOUSE_FILTER_PASS
 
 
 	_btn_vertex_snap = Button.new()
@@ -302,11 +309,11 @@ func _build_ui() -> void:
 	_make_op_button("Extrude", "extrude_faces", "Extrude selected faces/edges along their normal (Shift+Move does this live)", "icon_extrude.svg")
 	_make_op_button("Inset", "inset_faces", "Inset selected faces (Shift+Scale does this live)", "icon_inset.svg")
 	_make_op_button("Bevel", "bevel_edges", "Bevel selected edges or faces (Chamfer or fillet rounding)", "icon_bevel.svg")
-	_make_op_button("Bridge", "bridge_edges", "Bridge: Connect two open boundary edges with a face (Alt+B)", "icon_bridge.svg")
-	_make_op_button("Connect", "connect_edges", "Connect: Insert edge connecting edge midpoints or vertices (Alt+E)", "icon_connect.svg")
+	_make_op_button("Bridge", "bridge_edges", "Connect two open boundary edges with a face (Alt+B)", "icon_bridge.svg")
+	_make_op_button("Connect", "connect_edges", "Insert edge connecting edge midpoints or vertices (Alt+E)", "icon_connect.svg")
 	_make_op_button("Collapse", "collapse_elements", "Collapse selected vertices, edges, or faces to a single point", "icon_collapse.svg")
-	_make_op_button("Fill Hole", "fill_hole", "Fill Hole: Cap open boundary loops with a new face", "icon_fill_hole.svg")
-	_make_op_button("Knife", "knife_tool", "Knife: Cut faces by placing vertices (Enter to complete cut)", "icon_knife.svg")
+	_make_op_button("Fill Hole", "fill_hole", "Cap open boundary loops with a new face", "icon_fill_hole.svg")
+	_make_op_button("Knife", "knife_tool", "Cut faces by placing vertices (Enter to complete cut)", "icon_knife.svg")
 	_make_op_button("Loop Cut", "insert_edge_loop", "Insert an edge loop through the ring of quads crossed by the selected edge", "icon_loop_cut.svg")
 	_make_op_button("Merge", "merge_faces", "Merge edge-adjacent selected faces into one n-gon", "icon_merge.svg")
 	_make_op_button("Subdiv", "subdivide_faces", "Subdivide the selected quads into 4", "icon_subdivide.svg")
@@ -335,9 +342,9 @@ func _build_ui() -> void:
 	_op_buttons["probuilderize"] = p_btn
 
 	_sep_row3_csg = _make_sep()
-	_make_op_button("CSG Union", "csg_union", "CSG: Solid union of the selected meshes (select target first, cutter last)", "icon_csg_union.svg")
-	_make_op_button("CSG Subtract", "csg_subtract", "CSG: Subtract the LAST-selected mesh from the FIRST-selected mesh", "icon_csg_subtract.svg")
-	_make_op_button("CSG Intersect", "csg_intersect", "CSG: Solid intersection of the selected meshes (select target first, cutter last)", "icon_csg_intersect.svg")
+	_make_op_button("CSG Union", "csg_union", "Solid union of the selected meshes (select target first, cutter last)", "icon_csg_union.svg")
+	_make_op_button("CSG Subtract", "csg_subtract", "Subtract the LAST-selected mesh from the FIRST-selected mesh", "icon_csg_subtract.svg")
+	_make_op_button("CSG Intersect", "csg_intersect", "Solid intersection of the selected meshes (select target first, cutter last)", "icon_csg_intersect.svg")
 
 	_sep_row3_smooth = _make_sep()
 	_sep_row4_tools = _make_sep()
@@ -480,6 +487,7 @@ func _build_ui() -> void:
 	# Export group — the dialog carries format + bake options (PBM default,
 	# GLB modern bake or retro vertex-lit).
 	_sep_export = _make_sep()
+	_sep_env = _make_sep()
 
 	# Export is context-independent (it always has something to say about the
 	# current scene), so nothing here may gate it: keep it out of every
@@ -570,6 +578,7 @@ func _update_row_layout() -> void:
 	for c in grp_header: _row1.add_child(c)
 	for c in grp_tools: _row1.add_child(c)
 	for c in grp_ops: _row1.add_child(c)
+	_row1.add_child(_sep_env)
 	_row1.add_child(_btn_env)
 
 	# Row 2 (Compact, never exceeding "Mesh"):
@@ -590,8 +599,9 @@ func _update_row_layout() -> void:
 	for c in grp_shapes: _row2.add_child(c)
 	for c in grp_docks: _row2.add_child(c)
 
-	# Row 3 (Extended: Grid & Snapping + Selection Suite + Auto-Smooth + Object State):
-	var grp_row3_grid: Array[Control] = [_sep_grid, _btn_grid_panel, _lbl_grid_state]
+	# Row 3 (Extended: Grid & Snapping + Selection Suite + Auto-Smooth + Object State).
+	# The grid group's separator goes AFTER it: it used to lead the row.
+	var grp_row3_grid: Array[Control] = [_btn_grid_panel, _lbl_grid_state, _sep_grid]
 	var grp_row3_sel: Array[Control] = [
 		_op_buttons["select_all"], _op_buttons["invert_selection"], _op_buttons["grow_selection"],
 		_op_buttons["shrink_selection"], _op_buttons["select_coplanar"], _op_buttons["select_similar"],
@@ -655,7 +665,8 @@ func _create_mode_button(text: String, mode: PBEditor.SelectMode, icon_name: Str
 	btn.toggle_mode = true
 	btn.flat = true
 	btn.button_group = _mode_group
-	btn.tooltip_text = "%s select mode (%s)" % [text, ["", "H", "J", "K", "6"][mode]]
+	var key: String = ["", "H", "J", "K", "6"][mode]
+	btn.tooltip_text = "%s select mode" % text + (" (%s)" % key if not key.is_empty() else "")
 	btn.pressed.connect(_on_mode_button_pressed.bind(mode))
 	return btn
 
