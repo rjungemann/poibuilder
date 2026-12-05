@@ -25,10 +25,8 @@ The palette itself:
 - The source menu beside it (Material tab) picks what the palette shows:
   **PoiBuilder Materials** (its scan of the project, materials and
   textures), **PoiBuilder Favorites** (right-click an item → Add to
-  Favorites), **All Materials** (every 3D material file in the project) or
-  **All Favorites** (a Materials dock's favorites, where the project has one).
-  The last two list what Lost Histories' Materials dock lists: favorites
-  first, then by file name, with the editor's material previews.
+  Favorites) or **All Materials** (every 3D material file in the project, by
+  file name, with the editor's material previews).
 - The list button beside it shows the palette as a list (the files' paths,
   small icons). Pinch, or [[kbd:Ctrl]]+mouse wheel over the palette, zooms;
   right-click empty space for Zoom In / Out / Actual Size. Each palette

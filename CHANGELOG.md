@@ -3,6 +3,17 @@
 Historical record of development phases, sign-off rounds, and version notes (v0.7.0 through v0.9.105).
 Active project instructions and conventions live in [CLAUDE.md](CLAUDE.md).
 
+## v0.9.192+sketchy.19 — no All Favorites
+Request: remove All Favorites from the source menu; the Materials dock's
+favorites are a separate thing.
+- The source menu has PoiBuilder Materials, PoiBuilder Favorites and All
+  Materials. A project that had All Favorites chosen opens on All Materials.
+- All Materials no longer reads the Materials dock's favorites: every 3D
+  material file, by file name, without its favorites first or in the accent
+  colour. PoiBuilder reads nothing of that dock's now.
+
+Tests: test_pb_material_dock_layout.gd (three sources).
+
 ## v0.9.192+sketchy.18 — each tab an accordion, its palette the first section
 Request: each tab has a palette followed by an accordion; make the palette
 an item in its tab's accordion, and use a standard accordion widget.
