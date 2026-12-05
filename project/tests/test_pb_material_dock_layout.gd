@@ -5,7 +5,17 @@
 ## would be perfect". The dock used to need 498 px of width (a row of six
 ## text tabs) and 916 px of height (nothing scrolled). These tests hold the
 ## new budget and the controls that let the user size the palette.
+##
+## Later feedback: the palette and the tools (with the shape palette) each
+## scrolled on their own — "there shouldn't be 2 scrolling sub-palettes" — and
+## the mode row should be icons only. Both are held here too.
 extends GutTest
+
+## A dock as the editor builds it: every mode button gets an icon (headless
+## has no editor theme, so the real dock's buttons have none).
+class IconDock extends PBMaterialDock:
+	func _editor_icon(_names: Array) -> Texture2D:
+		return PlaceholderTexture2D.new()
 
 ## Generous headroom over the measured values (145-226 px wide headless,
 ## where SpinBox is wider than the editor's EditorSpinSlider), far below
@@ -28,20 +38,29 @@ func test_every_mode_fits_a_narrow_short_dock():
 		await wait_process_frames(1)
 		var min_size := dock.get_combined_minimum_size()
 		assert_lt(min_size.x, MAX_MIN_WIDTH, "mode %d: minimum width %.0f px fits a narrow dock" % [mode, min_size.x])
-		assert_lt(min_size.y, MAX_MIN_HEIGHT, "mode %d: minimum height %.0f px (tools scroll)" % [mode, min_size.y])
+		assert_lt(min_size.y, MAX_MIN_HEIGHT, "mode %d: minimum height %.0f px (the body scrolls)" % [mode, min_size.y])
 
-func test_tools_live_in_their_own_scroll_below_a_resizable_split():
-	assert_not_null(dock._split, "palette and tools share a SplitContainer")
-	assert_true(dock._split.vertical, "side dock: palette above, tools below")
-	assert_true(dock._uv_and_tint_section.get_parent().get_parent() == dock._tools_scroll,
-		"tool sections scroll on their own")
-	assert_true(dock._scroll.is_ancestor_of(dock._material_grid), "palette grid in its own scroll")
+func test_palette_and_tools_share_one_scroll():
+	var scrolls: Array = []
+	_collect_scrolls(dock, scrolls)
+	assert_eq(scrolls.size(), 1, "one scroll in the dock, got %s" % [scrolls])
+	assert_eq(dock._body_scroll, scrolls[0] if not scrolls.is_empty() else null, "the body scroll")
+	assert_true(dock._body.vertical, "side dock: palette above, tools below")
+	assert_true(dock._body_scroll.is_ancestor_of(dock._material_grid), "the palette scrolls with the body")
+	assert_true(dock._body_scroll.is_ancestor_of(dock._uv_and_tint_section), "so do the tools")
+	assert_true(dock._body_scroll.is_ancestor_of(dock._shape_palette_grid), "and the shape palette")
 
 func test_bottom_panel_layout_puts_palette_beside_tools():
 	dock.set_horizontal_layout(true)
-	assert_false(dock._split.vertical, "horizontal layout: side by side")
+	assert_false(dock._body.vertical, "horizontal layout: side by side")
 	dock.set_horizontal_layout(false)
-	assert_true(dock._split.vertical, "back to stacked")
+	assert_true(dock._body.vertical, "back to stacked")
+	# Laid out before the dock is built (the editor can report the bottom
+	# panel first), the body is born side by side.
+	var docked := PBMaterialDock.new()
+	docked.set_horizontal_layout(true)
+	add_child_autofree(docked)
+	assert_false(docked._body.vertical, "born side by side")
 
 func test_thumbnail_size_resizes_cards_in_place_and_clamps():
 	dock.refresh_materials()
@@ -57,7 +76,8 @@ func test_thumbnail_size_resizes_cards_in_place_and_clamps():
 	for c in dock._shape_palette_grid.get_children():
 		assert_eq((c as Control).custom_minimum_size, Vector2(96, 96), "shape card follows the size")
 	assert_eq(dock._thumb_slider.value, 96.0, "slider mirrors the size")
-	assert_gte(dock._scroll.custom_minimum_size.y, 96.0, "palette keeps at least one card row")
+	await wait_process_frames(1)
+	assert_gte(dock._material_grid.get_combined_minimum_size().y, 96.0, "the palette is as tall as its cards")
 	dock.set_thumbnail_size(5)
 	assert_eq(dock.get_thumbnail_size(), PBMaterialDock.THUMB_MIN, "clamped to the minimum")
 	dock.set_thumbnail_size(10000)
@@ -76,13 +96,15 @@ func test_ctrl_wheel_over_the_palette_resizes_cards():
 	var ev := InputEventMouseButton.new()
 	ev.button_index = MOUSE_BUTTON_WHEEL_UP
 	ev.pressed = true
-	ev.ctrl_pressed = true
+	# Ctrl on Linux/Windows, Cmd on macOS (is_command_or_control_pressed reads
+	# meta there, so ctrl_pressed alone failed this test on a Mac).
+	ev.command_or_control_autoremap = true
 	dock._on_palette_gui_input(ev)
 	assert_eq(dock.get_thumbnail_size(), 64 + PBMaterialDock.THUMB_STEP, "Ctrl+wheel up grows the cards")
 	ev.button_index = MOUSE_BUTTON_WHEEL_DOWN
 	dock._on_palette_gui_input(ev)
 	assert_eq(dock.get_thumbnail_size(), 64, "Ctrl+wheel down shrinks them")
-	ev.ctrl_pressed = false
+	ev.command_or_control_autoremap = false
 	dock._on_palette_gui_input(ev)
 	assert_eq(dock.get_thumbnail_size(), 64, "a plain wheel is left to scrolling")
 
@@ -111,24 +133,25 @@ func test_filter_hides_non_matching_cards():
 	for c in cards:
 		assert_true(c.visible, "clearing the filter shows everything")
 
-func test_mode_row_is_one_exclusive_group_and_compacts_to_icons():
+func test_mode_row_is_one_exclusive_group_of_icon_only_tabs():
 	var group: ButtonGroup = dock._btn_mode_mat.button_group
 	assert_not_null(group, "mode buttons share a ButtonGroup")
 	for b in [dock._btn_mode_paint, dock._btn_mode_stamp, dock._btn_mode_sprite,
 			dock._btn_mode_shape, dock._btn_mode_particle]:
 		assert_eq(b.button_group, group, "every mode button is in the group")
 	assert_true(dock._mode_row is HFlowContainer, "the mode row wraps instead of forcing width")
-	# Headless has no editor icons: give one button an icon to exercise the
-	# compact path, which drops captions only where an icon remains.
-	dock._btn_mode_paint.icon = PlaceholderTexture2D.new()
-	dock.size = Vector2(200, 400)
-	dock._update_compact_modes()
-	assert_eq(dock._btn_mode_paint.text, "", "narrow: icon-only")
-	assert_eq(dock._btn_mode_mat.text, "Material", "no icon: the caption stays")
-	assert_false(dock._btn_mode_paint.tooltip_text.is_empty(), "the tooltip still names the mode")
-	dock.size = Vector2(500, 400)
-	dock._update_compact_modes()
-	assert_eq(dock._btn_mode_paint.text, "Paint", "wide: captions back")
+	assert_eq(dock._btn_mode_mat.text, "Material", "no icon (headless): the caption stays")
+	var icons := IconDock.new()
+	add_child_autofree(icons)
+	icons.size = Vector2(500, 400)
+	await wait_process_frames(1)
+	var captions := ["Material", "Paint", "Stamp", "Sprite", "Shapes", "Particles"]
+	var buttons := [icons._btn_mode_mat, icons._btn_mode_paint, icons._btn_mode_stamp,
+			icons._btn_mode_sprite, icons._btn_mode_shape, icons._btn_mode_particle]
+	for i in buttons.size():
+		var b: Button = buttons[i]
+		assert_eq(b.text, "", "%s: icon only, even in a wide dock" % captions[i])
+		assert_true(b.tooltip_text.begins_with(captions[i] + "\n"), "%s: the tooltip names the mode first" % captions[i])
 
 func test_long_captions_clip_instead_of_widening_the_dock():
 	assert_true(dock._btn_diagonal.clip_text, "long standalone button clips")
@@ -156,3 +179,10 @@ func test_paint_grid_rows_pair_up_and_dropdowns_fill_their_cell():
 		assert_eq(ob.size_flags_horizontal & Control.SIZE_EXPAND, Control.SIZE_EXPAND,
 			"%s expands to fill its cell" % ob.name)
 
+## Every ScrollContainer under `node`, skipping internal children (an
+## OptionButton's popup list scrolls inside its own window).
+static func _collect_scrolls(node: Node, out: Array) -> void:
+	for child in node.get_children():
+		if child is ScrollContainer:
+			out.append(child)
+		_collect_scrolls(child, out)

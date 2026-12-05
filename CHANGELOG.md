@@ -20,6 +20,35 @@ next to icons (toolbar and overlay logo, UV editor icon buttons and
 separators) multiply by the scale. Checked in a windowed editor at 175 %: the
 toolbar's Move icon is 28x28, the same as the engine's ToolMove.
 
+### Material & UV dock: icon-only modes, one scroll
+Report: the dock's mode row should be icon-only, and the dock was "split in a
+weird way — there shouldn't be 2 scrolling sub-palettes": the material grid
+scrolled inside its half of a SplitContainer and the tools, with the Shape
+Palette's own scroll inside them, in the other.
+- **One scroll.** Below the mode row a single `BodyScroll` holds a
+  `BoxContainer` with the palette above the tools (side by side in the bottom
+  panel, as before). The material and shape grids are as tall as their cards.
+  The split and its saved `split_offset` are gone; Ctrl+wheel over either grid
+  still resizes the cards (wheel events reach the grid from the cards past
+  MOUSE_FILTER_STOP). A layout set before the dock is built now sticks.
+- **Icon-only modes.** The mode buttons drop their captions at any width
+  (`_update_compact_modes` and `COMPACT_MODE_WIDTH` are gone); the tooltip's
+  first line names the mode. They use the editor's `FlatButton` variation, so
+  the current mode keeps a background: `flat = true` only tinted the icons,
+  which on the colourful mode icons did not show which one was pressed.
+  Without editor icons (headless) the captions stay.
+- **Test fix (macOS).** The Ctrl+wheel test pressed `ctrl_pressed`, which
+  `is_command_or_control_pressed()` ignores on macOS (it reads Cmd there); it
+  now uses `command_or_control_autoremap`.
+Tests: test_pb_material_dock_layout.gd — one ScrollContainer in the dock
+(internal popup scrolls aside), the palette, tools and shape palette under
+it, the bottom-panel layout before and after building, and an `IconDock`
+(every `_editor_icon` answered) whose six mode buttons are icon-only in a
+500 px dock with the mode first in the tooltip. `./run_tests.sh` (macOS,
+`PB_GUARD=off`, a `godot-mono` shim for Godot 4.7.2): 1304 tests, 86 suites,
+passing. Checked in a windowed editor at 175 %: one scroll, palette then
+tools, the pressed mode visible. Docs: Interface and Materials pages.
+
 ## v0.9.192 — docs match the release: new dock, edge-first, runtime effects, fresh screenshots
 Request: "double check that the docs match all the changes we've made since
 last release, including screenshots and the helper things to find stuff on the

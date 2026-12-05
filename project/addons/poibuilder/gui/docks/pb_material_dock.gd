@@ -6,10 +6,11 @@
 ## editor remembers where the user put it. Toggleable from the toolbar.
 ##
 ## Size (user feedback: "too wide, takes too much room"): nothing in the dock
-## may set a hard minimum width. The mode row collapses to icons, button
-## captions clip with an ellipsis (the tooltip has the full text), and the
-## palette/tools split, the card size (slider or Ctrl+wheel) and the filter
-## let the palette take as much or as little room as the user wants.
+## may set a hard minimum width. The mode row is icons only (the tooltip names
+## the mode), button captions clip with an ellipsis (the tooltip has the full
+## text), and the card size (slider or Ctrl+wheel) and the filter let the
+## palette take as much or as little room as the user wants. Below the mode
+## row, the palette and the tools scroll together in ONE scroll.
 ## test_pb_material_dock_layout.gd holds the size budget.
 ##
 ## Modes:
@@ -38,8 +39,6 @@ const THUMB_MIN := 32
 const THUMB_MAX := 160
 const THUMB_DEFAULT := 64
 const THUMB_STEP := 8
-## Below this width the mode row drops its captions (icons + tooltips only).
-const COMPACT_MODE_WIDTH := 330.0
 ## Per-project editor metadata section (EditorSettings.set_project_metadata —
 ## the same store the engine's own docks keep their per-project state in).
 const META_SECTION := "poibuilder_dock"
@@ -73,19 +72,16 @@ var _btn_mode_sprite: Button
 var _btn_mode_shape: Button
 var _btn_mode_particle: Button
 var _mode_row: HFlowContainer
-## Mode button -> its full caption (restored when the row is wide enough).
-var _mode_captions: Dictionary = {}
-var _compact_modes: bool = false
 # UI Nodes - Layout
+## The one scroll below the mode row: the palette and the tools scroll together.
+var _body_scroll: ScrollContainer
 ## Palette above / tools below (vertical), or side by side in the bottom panel.
-var _split: SplitContainer
-var _tools_scroll: ScrollContainer
+var _body: BoxContainer
 var _filter_edit: LineEdit
 var _thumb_slider: HSlider
 var _thumb_size: int = THUMB_DEFAULT
 var _horizontal_layout: bool = false
 # UI Nodes - Materials Section
-var _scroll: ScrollContainer
 var _material_grid: HFlowContainer
 var _status_label: Label
 var _file_dialog: EditorFileDialog
@@ -188,7 +184,6 @@ func _init() -> void:
 func _ready() -> void:
 	_thumb_size = clampi(int(_load_meta("thumb_size", THUMB_DEFAULT)), THUMB_MIN, THUMB_MAX)
 	_build_ui()
-	resized.connect(_update_compact_modes)
 	refresh_materials()
 	sync_selection()
 	_ensure_shape_previews.call_deferred()
@@ -318,8 +313,8 @@ func _build_ui() -> void:
 	add_child(root_vbox)
 
 	# 1. Mode Selector Segmented Row — a flow (wraps instead of forcing the
-	# dock wide) of flat icon toggles in one ButtonGroup; captions hide when
-	# the dock is narrow (_update_compact_modes).
+	# dock wide) of flat icon-only toggles in one ButtonGroup, like tabs. The
+	# tooltip leads with the mode's name.
 	var mode_row := HFlowContainer.new()
 	mode_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_mode_row = mode_row
@@ -386,29 +381,39 @@ func _build_ui() -> void:
 			[_btn_mode_shape, "Shapes", ["BoxMesh", "MeshInstance3D"]],
 			[_btn_mode_particle, "Particles", ["GPUParticles3D", "CPUParticles3D"]]]:
 		var b: Button = entry[0]
-		b.text = entry[1]
-		b.flat = true
+		# The editor's toolbar-button style: flat, but the pressed button keeps
+		# a background, which an icon-only tab needs to show it is the current
+		# mode (flat = true draws no background, only tints the icon).
+		b.theme_type_variation = &"FlatButton"
 		b.button_group = mode_group
 		b.size_flags_horizontal = Control.SIZE_FILL
 		b.icon = _editor_icon(entry[2])
-		_mode_captions[b] = entry[1]
+		# The tooltip's first line names the mode. Without editor icons
+		# (headless) the caption stays.
+		b.text = "" if b.icon != null else String(entry[1])
+		b.tooltip_text = "%s\n%s" % [entry[1], b.tooltip_text]
 	root_vbox.add_child(mode_row)
 	root_vbox.add_child(HSeparator.new())
 
-	# Palette and tools share one resizable split: drag the divider to give
-	# the material grid more or less room (vertical in a side dock, side by
-	# side in the bottom panel — set_horizontal_layout).
-	_split = SplitContainer.new()
-	_split.vertical = true
-	_split.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_split.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_split.split_offset = int(_load_meta("split_offset", 0))
-	_split.dragged.connect(func(_offset: int): _save_meta("split_offset", _split.split_offset))
-	root_vbox.add_child(_split)
+	# Everything below the mode row scrolls in ONE scroll (user feedback: the
+	# material grid and the tools, with the shape palette, each scrolling on
+	# their own was "split in a weird way"). The body stacks the palette above
+	# the tools in a side dock and puts them side by side in the bottom panel
+	# (set_horizontal_layout).
+	_body_scroll = ScrollContainer.new()
+	_body_scroll.name = "BodyScroll"
+	_body_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_body_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_body_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	root_vbox.add_child(_body_scroll)
+	_body = BoxContainer.new()
+	_body.name = "Body"
+	_body.vertical = not _horizontal_layout
+	_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_body_scroll.add_child(_body)
 	var palette_box := VBoxContainer.new()
 	palette_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	palette_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_split.add_child(palette_box)
+	_body.add_child(palette_box)
 
 	# 2. Materials & Textures Palette Section Header + Actions
 	var mat_header := HBoxContainer.new()
@@ -463,34 +468,16 @@ func _build_ui() -> void:
 	view_row.add_child(_thumb_slider)
 	palette_box.add_child(view_row)
 
-	# Material Cards Container — takes whatever height the split gives it,
-	# at least one card row.
-	var mat_scroll := ScrollContainer.new()
-	mat_scroll.name = "PaletteScroll"
-	mat_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	mat_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	mat_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	mat_scroll.gui_input.connect(_on_palette_gui_input)
-	palette_box.add_child(mat_scroll)
-	_scroll = mat_scroll
-
+	# Material Cards — as tall as its cards; the body scroll scrolls it.
 	_material_grid = HFlowContainer.new()
+	_material_grid.name = "PaletteGrid"
 	_material_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	mat_scroll.add_child(_material_grid)
-	_update_palette_min_height()
+	_material_grid.gui_input.connect(_on_palette_gui_input)
+	palette_box.add_child(_material_grid)
 
-	# Everything below the palette scrolls on its own, so a short dock still
-	# reaches every tool control.
-	_tools_scroll = ScrollContainer.new()
-	_tools_scroll.name = "ToolsScroll"
-	_tools_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_tools_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_tools_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_tools_scroll.custom_minimum_size = Vector2(0, 60)
-	_split.add_child(_tools_scroll)
 	var tools_vbox := VBoxContainer.new()
 	tools_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_tools_scroll.add_child(tools_vbox)
+	_body.add_child(tools_vbox)
 
 	# =========================================================================
 	# Section A: Material & UV Controls (Visible in MATERIAL mode)
@@ -1008,17 +995,13 @@ func _build_ui() -> void:
 	shape_header.text = "Shape Palette"
 	_shape_tool_section.add_child(shape_header)
 
-	var shape_scroll := ScrollContainer.new()
-	shape_scroll.custom_minimum_size = Vector2(0, 148)
-	shape_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	shape_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_shape_tool_section.add_child(shape_scroll)
-
+	# As tall as its cards, like the material palette (no scroll of its own).
 	_shape_palette_grid = HFlowContainer.new()
 	_shape_palette_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_shape_palette_grid.add_theme_constant_override("h_separation", 4)
 	_shape_palette_grid.add_theme_constant_override("v_separation", 4)
-	shape_scroll.add_child(_shape_palette_grid)
+	_shape_palette_grid.gui_input.connect(_on_palette_gui_input)
+	_shape_tool_section.add_child(_shape_palette_grid)
 	_populate_shape_palette()
 
 	# How the base is drawn — the same value as Editor Settings >
@@ -1100,7 +1083,6 @@ func _build_ui() -> void:
 	_refresh_paint_widgets()
 	_make_shrinkable(tools_vbox)
 	_make_shrinkable(mat_header)
-	_update_compact_modes()
 
 # ==============================================================================
 # Mode Management
@@ -2395,22 +2377,11 @@ func _make_shrinkable(root: Node) -> void:
 		if child != _shape_palette_grid:
 			_make_shrinkable(child)
 
-## Narrow dock: the mode row shows icons only (tooltips name the modes).
-## Without editor icons (headless) the captions always stay.
-func _update_compact_modes() -> void:
-	if _mode_row == null:
-		return
-	var compact := size.x > 0.0 and size.x < COMPACT_MODE_WIDTH
-	_compact_modes = compact
-	for b in _mode_captions:
-		var btn: Button = b
-		btn.text = "" if (compact and btn.icon != null) else String(_mode_captions[b])
-
 ## Side-by-side layout (the bottom panel): palette left, tools right.
 func set_horizontal_layout(horizontal: bool) -> void:
 	_horizontal_layout = horizontal
-	if _split != null:
-		_split.vertical = not horizontal
+	if _body != null:
+		_body.vertical = not horizontal
 
 ## Palette card edge in px; resizes the material and shape cards in place.
 func set_thumbnail_size(px: int) -> void:
@@ -2426,29 +2397,25 @@ func set_thumbnail_size(px: int) -> void:
 		for card in grid.get_children():
 			if card is Control:
 				(card as Control).custom_minimum_size = Vector2(px, px)
-	_update_palette_min_height()
 	_save_meta("thumb_size", px)
 
 func get_thumbnail_size() -> int:
 	return _thumb_size
 
-## The palette is never squeezed below one card row.
-func _update_palette_min_height() -> void:
-	if _scroll != null:
-		_scroll.custom_minimum_size = Vector2(0, _thumb_size + 8)
-
-## Ctrl+wheel over the palette resizes the cards (the FileSystem dock's
-## gesture); a plain wheel keeps scrolling.
+## Ctrl+wheel over a palette (materials or shapes) resizes the cards (the
+## FileSystem dock's gesture); a plain wheel keeps scrolling. Wheel events
+## reach the grid from the cards over it: the viewport passes them up past
+## MOUSE_FILTER_STOP.
 func _on_palette_gui_input(event: InputEvent) -> void:
 	var mb := event as InputEventMouseButton
 	if mb == null or not mb.pressed or not mb.is_command_or_control_pressed():
 		return
 	if mb.button_index == MOUSE_BUTTON_WHEEL_UP:
 		set_thumbnail_size(_thumb_size + THUMB_STEP)
-		_scroll.accept_event()
+		accept_event()
 	elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 		set_thumbnail_size(_thumb_size - THUMB_STEP)
-		_scroll.accept_event()
+		accept_event()
 
 ## Hides palette cards that do not match the filter text.
 func _apply_palette_filter() -> void:

@@ -5,7 +5,7 @@ lead: Per-face materials, auto-UV that does not stretch on resize, and a dock th
 
 ## The dock
 
-Toolbar [[btn:materials::Material]] focuses the Material & UV dock. It is a normal Godot dock (below the Inspector in a fresh layout; move it, float it, or put it in the bottom panel, see [Interface](interface.html#docks)). Six modes sit on one row of icon buttons at the top. Hover an icon for its name; a wide dock shows the names too:
+Toolbar [[btn:materials::Material]] focuses the Material & UV dock. It is a normal Godot dock (below the Inspector in a fresh layout; move it, float it, or put it in the bottom panel, see [Interface](interface.html#docks)). Six modes sit on one row of icon buttons at the top. Hover an icon for its name:
 
 | Mode | What it does |
 |---|---|
@@ -23,8 +23,8 @@ The palette itself:
 - **Card size** slider beside it, or [[kbd:Ctrl]]+mouse wheel over the
   palette (32–160 px, like the FileSystem dock). The Shapes palette uses the
   same size.
-- A draggable split between the palette and the tools below it; the tools
-  scroll on their own. Card size and split are saved per project.
+- The palette and the tools below it scroll together, in one scroll. Card
+  size is saved per project.
 - Click a face (face or texture mode), click a swatch — that face takes the material.
 - Drag a texture from the FileSystem dock onto a face.
 - **+ Add** pulls a material or texture from anywhere in the project; the
