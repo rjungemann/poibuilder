@@ -3,6 +3,16 @@
 Historical record of development phases, sign-off rounds, and version notes (v0.7.0 through v0.9.105).
 Active project instructions and conventions live in [CLAUDE.md](CLAUDE.md).
 
+## v0.9.192+sketchy.20 — the palette column is PaletteBox
+Request: rename the Material dock's palette container, which shared its node
+name, MaterialPalette, with the Materials dock in lost-histories.
+- The palette column's VBoxContainer is named `PaletteBox`, after
+  `_palette_box`. Nothing looked it up by name. An editor-wide
+  `find_child("MaterialPalette")` in a project that also has a Materials dock
+  found PoiBuilder's column first.
+
+Tests: none changed (the dock's tests reach it through `_palette_box`).
+
 ## v0.9.192+sketchy.19 — no All Favorites
 Request: remove All Favorites from the source menu; the Materials dock's
 favorites are a separate thing.

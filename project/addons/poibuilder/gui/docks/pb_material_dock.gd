@@ -520,7 +520,7 @@ func _build_ui() -> void:
 	_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_body_scroll.add_child(_body)
 	var palette_box := VBoxContainer.new()
-	palette_box.name = "MaterialPalette"
+	palette_box.name = "PaletteBox"
 	palette_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_body.add_child(palette_box)
 	_palette_box = palette_box
