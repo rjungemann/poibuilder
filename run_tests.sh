@@ -15,8 +15,8 @@
 #   4. FAILS if the number of discovered test suites differs from the number
 #      of test_*.gd files on disk (silent-skip guard).
 #   5. FAILS if the run's memory high-water mark (reported by the post-run
-#      hook tests/hooks/pb_post_run.gd) passes 75 % of the guard's memory
-#      cap, or if paint uploads were left queued — a suite creeping toward
+#      hook tests/hooks/pb_post_run.gd) passes 75 % of the memory cap, or if
+#      paint uploads were left queued — a suite creeping toward
 #      the cap is reported as such, instead of OOM-dying later in whichever
 #      test tips it over.
 #
@@ -28,53 +28,107 @@
 #                                   # silent-skip count guard by definition —
 #                                   # it does NOT count as "tests pass".
 #
-# CONTAINMENT: every Godot invocation runs through tools/godot_guard.sh —
-# a hard memory cap (podman container, or a systemd scope fallback) with a
-# hard timeout and forced process-group cleanup, so a hung headless run can
-# never again pile up into an OOM. PB_GUARD=off bypasses (debugging only).
+# CONTAINMENT: every Godot invocation runs directly on the host, no container,
+# under run_capped below: a watchdog that kills Godot's whole process tree
+# when its resident memory passes GUARD_MEM (default 2G) or the run passes its
+# timeout, and kills it on the runner's own exit, so a hung headless run can
+# never again pile up into an OOM.
+#
+# Godot is $GODOT if set, else godot-mono or godot on the PATH, else the macOS
+# app in /Applications.
 set -uo pipefail
 # Anchor on the script location BEFORE any cd: computing paths from "$0"
-# after `cd project` silently resolved the guard to project/tools/… (which
-# does not exist) and the old silent fallback then ran Godot UNCAPPED on
-# every invocation. This resolution bug is why the podman path was dead code.
+# after `cd project` once resolved the old container guard to
+# project/tools/… (which does not exist) and ran Godot UNCAPPED on every
+# invocation.
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$REPO_ROOT/project"
 
 FAIL=0
 
-# The suite runs inside ONE persistent, memory-capped container (2 GB default,
-# 8 GB hard max) — see tools/godot_guard.sh. GUARD_MEM env raises it if the
-# suite ever needs more; the kernel OOM-kills inside the cap, never the host.
-# The guard VERIFIES its cap: where rootless podman has no cgroup management
-# it enforces via a systemd user scope, and refuses to run at all when the
-# cap cannot be enforced (PB_GUARD_UNCAPPED=1 overrides, ulimit backstop).
-# PB_GUARD=off is the only direct-exec path and still applies a best-effort
-# 8 GB ulimit — the suite can never again run with NO ceiling at all.
-GUARD="${PB_GUARD:-podman}"
-GUARD_SCRIPT="$REPO_ROOT/tools/godot_guard.sh"
-# Inside the container the repo is bind-mounted at /work (godot_guard.sh);
-# on the host the checkout's own path applies. Callers cd into PROJECT_DIR
-# before running Godot so relative paths (res://, tests/) keep working in
-# both environments.
-PB_TEST_TIMEOUT="${PB_TEST_TIMEOUT:-900}"
-if [ "$GUARD" = "off" ]; then
-  PROJECT_DIR="$REPO_ROOT/project"
-else
-  PROJECT_DIR="/work/project"
+GODOT="${GODOT:-}"
+if [ -z "$GODOT" ]; then
+  for candidate in godot-mono godot /Applications/Godot.app/Contents/MacOS/Godot /Applications/Godot*.app/Contents/MacOS/Godot; do
+    if command -v "$candidate" > /dev/null 2>&1; then GODOT="$candidate"; break; fi
+  done
 fi
-run_guarded() {
-  local dir="$1"
-  shift
-  if [ "$GUARD" = "off" ]; then
-    echo "WARNING: PB_GUARD=off — best-effort 8GB ulimit only, no container cap" >&2
-    bash -c 'ulimit -v 8388608; cd "$1" || exit 70; shift; exec "$@"' _ "$dir" "$@"
-  elif [ ! -x "$GUARD_SCRIPT" ]; then
-    # Fail closed: an uncontained Godot run is how the machine OOM'd.
-    echo "FAIL: $GUARD_SCRIPT missing or not executable — refusing to run Godot uncapped." >&2
-    return 1
-  else
-    "$GUARD_SCRIPT" exec bash -c 'cd "$1" || exit 70; shift; exec "$@"' _ "$dir" "$@"
-  fi
+if [ -z "$GODOT" ]; then
+  echo "FAIL: no Godot found. Set GODOT to the editor binary." >&2
+  exit 1
+fi
+
+PB_TEST_TIMEOUT="${PB_TEST_TIMEOUT:-900}"
+# The memory cap, <n>G or <n>M (default 2G, clamped to 8G), in KB for the
+# watchdog. Gate 5 budgets the run's static memory against the same cap.
+CAP_SPEC="${GUARD_MEM:-2G}"
+CAP_NUM="${CAP_SPEC//[!0-9]/}"
+case "$CAP_SPEC" in
+  *M|*m) CAP_MB=$CAP_NUM ;;
+  *) CAP_MB=$(( CAP_NUM * 1024 )) ;;
+esac
+[ "$CAP_MB" -gt 8192 ] && CAP_MB=8192
+CAP_KB=$(( CAP_MB * 1024 ))
+
+# The pids of a process and everything under it.
+tree_pids() {
+  ps -A -o pid=,ppid= | awk -v root="$1" '
+    { parent[$1] = $2 }
+    END { for (p in parent) { q = p; while (q != "" && q > 1) { if (q == root) { print p; break } q = parent[q] } } }'
+}
+# The resident memory of a process and everything under it, in KB.
+tree_rss_kb() {
+  local pids
+  pids=$(tree_pids "$1" | tr '\n' ',')
+  [ -n "$pids" ] || { echo 0; return; }
+  ps -o rss= -p "${pids%,}" 2>/dev/null | awk '{ total += $1 } END { print total + 0 }'
+}
+kill_tree() {
+  local pids
+  pids=$(tree_pids "$1")
+  [ -n "$pids" ] || return 0
+  kill -TERM $pids 2>/dev/null
+  sleep 2
+  kill -KILL $(tree_pids "$1") 2>/dev/null
+  return 0
+}
+
+# run_capped <dir> <seconds> <cmd…>: runs the command in <dir>, killing its
+# process tree past the memory cap (exit 137) or past <seconds> (exit 124).
+# Says which in CAPPED_REASON, and the run's peak resident memory in
+# CAPPED_PEAK_MB.
+RUNNING_PID=""
+CAPPED_REASON=""
+CAPPED_PEAK_MB=0
+run_capped() {
+  local dir="$1" seconds="$2" started=$SECONDS peak=0 rss
+  shift 2
+  CAPPED_REASON=""
+  ( cd "$dir" && exec "$@" ) &
+  RUNNING_PID=$!
+  while kill -0 "$RUNNING_PID" 2>/dev/null; do
+    rss=$(tree_rss_kb "$RUNNING_PID")
+    [ "$rss" -gt "$peak" ] && peak=$rss
+    if [ "$rss" -gt "$CAP_KB" ]; then
+      CAPPED_REASON="memory"
+    elif [ $(( SECONDS - started )) -ge "$seconds" ]; then
+      CAPPED_REASON="timeout"
+    fi
+    if [ -n "$CAPPED_REASON" ]; then
+      kill_tree "$RUNNING_PID"
+      wait "$RUNNING_PID" 2>/dev/null
+      break
+    fi
+    sleep 1
+  done
+  local rc=0
+  [ -n "$CAPPED_REASON" ] || wait "$RUNNING_PID" || rc=$?
+  RUNNING_PID=""
+  CAPPED_PEAK_MB=$(( peak / 1024 ))
+  case "$CAPPED_REASON" in
+    memory) return 137 ;;
+    timeout) return 124 ;;
+  esac
+  return "$rc"
 }
 # GUT colours its output. Pattern-matching the raw log silently fails on
 # anything anchored to the line start (a test line begins with a colour reset,
@@ -82,12 +136,13 @@ run_guarded() {
 strip_ansi() {
   sed 's/\x1b\[[0-9;]*m//g' "$1"
 }
-cleanup_container() {
-  if [ "$GUARD" != "off" ] && [ -x "$GUARD_SCRIPT" ]; then
-    "$GUARD_SCRIPT" cleanup
+cleanup_running() {
+  if [ -n "$RUNNING_PID" ]; then
+    kill_tree "$RUNNING_PID"
   fi
 }
-trap cleanup_container EXIT
+trap cleanup_running EXIT
+trap 'exit 130' INT TERM
 
 echo "== [1/5] Refreshing imports/class cache (editor boot smoke test) =="
 # The editor boot rewrites the PROJECT's editor_layout.cfg on exit (it reset
@@ -96,8 +151,13 @@ LAYOUT_FILE="$REPO_ROOT/project/.godot/editor/editor_layout.cfg"
 LAYOUT_BACKUP="$(mktemp /tmp/pb_layout_backup.XXXXXX)"
 HAD_LAYOUT=0
 if [ -f "$LAYOUT_FILE" ]; then cp -p "$LAYOUT_FILE" "$LAYOUT_BACKUP" && HAD_LAYOUT=1; fi
-if ! run_guarded "$PROJECT_DIR" timeout 180 godot-mono --headless --editor --quit-after 100 > /tmp/pb_import.log 2>&1; then
-  echo "WARN: editor run exited nonzero (may be benign headless teardown)"
+if ! run_capped "$REPO_ROOT/project" 180 "$GODOT" --headless --editor --quit-after 100 > /tmp/pb_import.log 2>&1; then
+  if [ -n "$CAPPED_REASON" ]; then
+    echo "FAIL: the editor boot was killed for $CAPPED_REASON (cap ${CAP_MB} MB, 180 s)." >&2
+    FAIL=1
+  else
+    echo "WARN: editor run exited nonzero (may be benign headless teardown)"
+  fi
 fi
 if [ "$HAD_LAYOUT" = 1 ]; then cp -p "$LAYOUT_BACKUP" "$LAYOUT_FILE"; else rm -f "$LAYOUT_FILE"; fi
 rm -f "$LAYOUT_BACKUP"
@@ -110,14 +170,17 @@ fi
 echo "== [2/5] Running GUT suite (hard timeout ${PB_TEST_TIMEOUT}s) =="
 LOG=/tmp/pb_gut.log
 GUT_RC=0
-GODOT_DISABLE_LEAK_CHECKS=1 run_guarded "$PROJECT_DIR" timeout "$PB_TEST_TIMEOUT" godot-mono --headless -s addons/gut/gut_cmdln.gd \
+run_capped "$REPO_ROOT/project" "$PB_TEST_TIMEOUT" env GODOT_DISABLE_LEAK_CHECKS=1 "$GODOT" --headless -s addons/gut/gut_cmdln.gd \
     -gdir=res://tests -ginclude_subdirs -gexit \
     -gpre_run_script=res://tests/hooks/pb_pre_run.gd \
     -gpost_run_script=res://tests/hooks/pb_post_run.gd "$@" > "$LOG" 2>&1 || GUT_RC=$?
+GUT_PEAK_MB=$CAPPED_PEAK_MB
 if [ "$GUT_RC" -ne 0 ]; then
   FAIL=1
-  if [ "$GUT_RC" -eq 124 ]; then
+  if [ "$CAPPED_REASON" = "timeout" ]; then
     echo "FAIL: GUT hit the ${PB_TEST_TIMEOUT}s timeout — the suite was killed mid-run." >&2
+  elif [ "$CAPPED_REASON" = "memory" ]; then
+    echo "FAIL: GUT passed the ${CAP_MB} MB memory cap — the suite was killed mid-run (GUARD_MEM raises the cap)." >&2
   else
     echo "FAIL: GUT exited with status $GUT_RC." >&2
   fi
@@ -134,14 +197,14 @@ if [ "$GUT_RC" -ne 0 ]; then
     } >&2
   else
     # No summary line at all: the process died before GUT could report — a
-    # crash or an OOM inside the guard's memory cap, or a test/addon script
+    # crash, the watchdog's memory cap or timeout, or a test/addon script
     # edited while the suite was loading it. Name the stopping point so the
     # truncated log is not a mystery.
     {
       echo "-- the suite did NOT finish (no summary line in the log) --"
       echo "   last suite: $(strip_ansi "$LOG" | grep '^res://tests/' | tail -1)"
       echo "   last test:  $(strip_ansi "$LOG" | grep '^\* ' | tail -1)"
-      echo "   likely: a crash/OOM inside the guard's memory cap (GUARD_MEM=${GUARD_MEM:-default 2G}), or a test/addon file changed while the suite ran."
+      echo "   likely: a crash, the memory cap (GUARD_MEM=${GUARD_MEM:-default 2G}) or the timeout, or a test/addon file changed while the suite ran."
       echo "   log tail:"
       tail -6 "$LOG" | sed 's/^/     /'
     } >&2
@@ -171,20 +234,13 @@ elif [ "$TESTFILES" -ne "$SUITECOUNT" ]; then
 fi
 
 echo "== [5/5] Checking memory headroom =="
-# The guard's cap in MB (same parsing as tools/godot_guard.sh: <n>G or <n>M).
-CAP_SPEC="${GUARD_MEM:-2G}"
-CAP_NUM="${CAP_SPEC//[!0-9]/}"
-case "$CAP_SPEC" in
-  *M|*m) CAP_MB=$CAP_NUM ;;
-  *) CAP_MB=$(( CAP_NUM * 1024 )) ;;
-esac
 BUDGET_MB=$(( CAP_MB * 3 / 4 ))
 PEAK_MB=$(grep -o 'PB_MEMORY_PEAK_MB=[0-9]*' "$LOG" | tail -1 | cut -d= -f2)
 PENDING=$(grep -o 'PB_SPLAT_PENDING_UPLOADS=[0-9]*' "$LOG" | tail -1 | cut -d= -f2)
 if [ -z "$PEAK_MB" ]; then
   echo "   (no memory report — the post-run hook did not run; see the failures above)"
 else
-  echo "   static memory peak: ${PEAK_MB} MB   budget: ${BUDGET_MB} MB (75 % of the ${CAP_MB} MB guard cap)"
+  echo "   static memory peak: ${PEAK_MB} MB   budget: ${BUDGET_MB} MB (75 % of the ${CAP_MB} MB cap)   resident peak: ${GUT_PEAK_MB} MB"
   if [ "$PEAK_MB" -gt "$BUDGET_MB" ]; then
     echo "FAIL: the run's memory high-water mark is over budget — something retains memory across tests." >&2
     echo "      Find it with per-suite probes (see .pi/orientation/testing.md, 'Memory headroom')." >&2

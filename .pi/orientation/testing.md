@@ -59,15 +59,20 @@ appears" bug).
   (~15 s) while changing one area; the full suite (~2 min) is for the final
   claim. The runner names the failing tests on a failure, and when the suite
   did NOT finish it prints the last suite/test reached plus the likely cause
-  (crash/OOM inside the guard's cap, or a file edited mid-run).
+  (a crash, the memory cap or the timeout, or a file edited mid-run).
 - **Never edit a test/addon file while a suite is running.** GUT loads the
   scripts (and the class cache refresh boots the editor over them) as it goes;
   a save mid-run shows up as a phantom "a test script was skipped / suite count
   mismatch" failure. Edit, then run.
-- **The guard caps memory** (~2 GB by default; `GUARD_MEM=4G ./run_tests.sh` to
-  raise). A test that allocates huge images (multi-thousand-pixel splat/decal
-  windows, per-growth reallocations) can OOM the run: the symptom is a
-  TRUNCATED log and "did NOT finish", not a failing assertion. Keep test
+- **The runner caps memory** (2 GB of resident memory by default;
+  `GUARD_MEM=4G ./run_tests.sh` to raise, 8 GB at most). Godot runs directly on
+  the host, no container: a watchdog in `run_tests.sh` kills its process tree
+  past the cap or `PB_TEST_TIMEOUT` (900 s) and says which. Godot is `$GODOT`,
+  else `godot-mono` or `godot` on the PATH, else the macOS app in
+  `/Applications`. A test that allocates huge images (multi-thousand-pixel
+  splat/decal windows, per-growth reallocations) can pass the cap: the symptom
+  is a TRUNCATED log, "did NOT finish" and "passed the memory cap", not a
+  failing assertion. Keep test
   fixtures small and let the feature's own budget tests cover the big cases.
 - **Headless probe scripts** (throwaway investigations, no repo litter):
   ```bash
@@ -88,7 +93,7 @@ appears" bug).
 
 ## Memory headroom (gate 5, v0.9.182)
 
-The suite runs under the guard's memory cap (2 GB default). An OOM kill
+The suite runs under the runner's memory cap (2 GB default). A kill at the cap
 truncates the log and names whichever test tipped it over — in v0.9.182 that
 was a 60 m decal test, dying for memory two UNRELATED suites had retained. So
 the runner now fails EARLY: the post-run hook (`tests/hooks/pb_post_run.gd`)
